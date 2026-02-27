@@ -8,7 +8,7 @@ d = [6.15]  # Interlayer distance in Angstrom
 
 # Set up G Delta-W QEH calculation
 gwq = GWQEHCorrection(calc='MoS2_fulldiag.gpw',
-                      filename='MoS2_gwqeh_out',
+                      savefile='MoS2_gwqeh_out.npz',
                       kpts=[0],           # Gamma point (correction is ~k-independent)
                       bands=(8, 12),      # 2 valence + 2 conduction bands
                       structure=structure,

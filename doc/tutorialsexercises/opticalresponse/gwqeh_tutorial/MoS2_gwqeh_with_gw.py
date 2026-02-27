@@ -30,7 +30,7 @@ d = [6.15]
 
 gwq = GWQEHCorrection(calc='MoS2_fulldiag.gpw',
                       gwfile='MoS2_gw_results_GW.pckl',
-                      filename='MoS2_gwqeh_full',
+                      savefile='MoS2_gwqeh_full.npz',
                       kpts=[0],
                       bands=(8, 12),
                       structure=structure,

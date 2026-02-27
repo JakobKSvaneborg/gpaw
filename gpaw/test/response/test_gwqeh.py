@@ -120,7 +120,7 @@ def test_gwqeh_zero_dW(in_tmp_dir, gpw_files):
     dW_zero = np.zeros_like(dW_qw)
 
     gwq = GWQEHCorrection(calc=gpwfile,
-                          filename='gwqeh_zero',
+                          savefile='gwqeh_zero.npz',
                           kpts=[0],
                           bands=(8, 12),
                           dW_qw=dW_zero,
@@ -155,7 +155,7 @@ def test_gwqeh_linearity_in_dW(in_tmp_dir, gpw_files):
     qqeh, wqeh, dW_qw = _make_synthetic_dW()
 
     gwq1 = GWQEHCorrection(calc=gpwfile,
-                           filename='gwqeh_1x',
+                           savefile='gwqeh_1x.npz',
                            kpts=[0],
                            bands=(8, 12),
                            dW_qw=dW_qw,
@@ -166,7 +166,7 @@ def test_gwqeh_linearity_in_dW(in_tmp_dir, gpw_files):
     qp1 = gwq1.calculate_qp_correction()
 
     gwq2 = GWQEHCorrection(calc=gpwfile,
-                           filename='gwqeh_2x',
+                           savefile='gwqeh_2x.npz',
                            kpts=[0],
                            bands=(8, 12),
                            dW_qw=2.0 * dW_qw,
@@ -201,9 +201,9 @@ def test_gwqeh_bilayer_physical_signs(in_tmp_dir, gpw_files):
     qqeh, wqeh, dW_qw = _make_synthetic_dW()
 
     gwq = GWQEHCorrection(calc=gpwfile,
-                          filename='gwqeh_signs',
+                          savefile='gwqeh_signs.npz',
                           kpts=[0],
-                          bands=(8, 12),
+                          bands=(11, 15),
                           dW_qw=dW_qw,
                           qqeh=qqeh,
                           wqeh=wqeh,
@@ -212,8 +212,8 @@ def test_gwqeh_bilayer_physical_signs(in_tmp_dir, gpw_files):
 
     qp_sin = gwq.calculate_qp_correction()
 
-    # MoS2: 18 valence electrons -> 9 occupied bands
-    # bands (8,12): bands 8,9 are valence; bands 10,11 are conduction
+    # MoS2: 26 valence electrons -> 13 occupied bands
+    # bands (11, 15): bands 11,12 are valence; bands 13,14 are conduction
     valence_correction = qp_sin[0, 0, :2]
     conduction_correction = qp_sin[0, 0, 2:]
 
@@ -234,7 +234,7 @@ def test_gwqeh_state_file(in_tmp_dir, gpw_files):
     qqeh, wqeh, dW_qw = _make_synthetic_dW()
 
     gwq = GWQEHCorrection(calc=gpwfile,
-                          filename='gwqeh_restart',
+                          savefile='gwqeh_restart.npz',
                           kpts=[0],
                           bands=(8, 10),
                           dW_qw=dW_qw,
@@ -244,11 +244,11 @@ def test_gwqeh_state_file(in_tmp_dir, gpw_files):
                           omega2=5.0)
 
     qp_original = gwq.calculate_qp_correction()
-    assert os.path.exists('gwqeh_restart_qeh.npz')
+    assert os.path.exists('gwqeh_restart.npz')
 
     # Restart from state file
     gwq2 = GWQEHCorrection(calc=gpwfile,
-                           filename='gwqeh_restart',
+                           savefile='gwqeh_restart.npz',
                            kpts=[0],
                            bands=(8, 10),
                            dW_qw=dW_qw,
@@ -258,7 +258,7 @@ def test_gwqeh_state_file(in_tmp_dir, gpw_files):
                            omega2=5.0,
                            restart=True)
 
-    assert gwq2.complete is True
+    assert gwq2.complete
     qp_reloaded = gwq2.calculate_qp_correction()
     np.testing.assert_allclose(qp_original, qp_reloaded)
 
@@ -309,9 +309,9 @@ def test_gwqeh_full_pipeline(in_tmp_dir, mos2_chi):
     gpwfile, chi_file = mos2_chi
 
     gwq = GWQEHCorrection(calc=gpwfile,
-                          filename='gwqeh_full',
+                          savefile='gwqeh_full.npz',
                           kpts=[0],
-                          bands=(8, 12),
+                          bands=(11, 15),
                           structure=[chi_file, chi_file],
                           d=[6.15],
                           layer=0,
@@ -321,6 +321,8 @@ def test_gwqeh_full_pipeline(in_tmp_dir, mos2_chi):
     qp_sin = gwq.calculate_qp_correction()
 
     # Physical signs for bilayer screening
+    # MoS2: 26 valence electrons -> 13 occupied bands
+    # bands (11, 15): bands 11,12 are valence; bands 13,14 are conduction
     valence_correction = qp_sin[0, 0, :2]
     conduction_correction = qp_sin[0, 0, 2:]
     assert np.all(valence_correction > 0), \

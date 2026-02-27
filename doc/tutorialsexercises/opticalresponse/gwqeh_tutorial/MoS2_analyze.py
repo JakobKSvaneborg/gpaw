@@ -2,7 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # Load the saved GWQEH results
-data = np.load('MoS2_gwqeh_out_qeh.npz', allow_pickle=True)
+data = np.load('MoS2_gwqeh_out.npz', allow_pickle=True)
 
 # Extract quasiparticle corrections and self-energies
 sigma_sin = data['sigma_sin']

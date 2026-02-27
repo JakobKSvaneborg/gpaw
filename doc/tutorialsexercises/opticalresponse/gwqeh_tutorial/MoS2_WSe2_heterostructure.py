@@ -22,7 +22,7 @@ d = [6.5]
 # Calculate the QP correction for the MoS2 layer (layer index 0).
 # The 'calc' argument points to the MoS2 groundstate.
 gwq_mos2 = GWQEHCorrection(calc='MoS2_fulldiag.gpw',
-                           filename='MoS2_in_hetero',
+                           savefile='MoS2_in_hetero.npz',
                            kpts=[0],
                            bands=(8, 12),
                            structure=structure,
@@ -41,7 +41,7 @@ for i, band in enumerate(range(8, 12)):
 # and point 'calc' to the WSe2 groundstate:
 #
 # gwq_wse2 = GWQEHCorrection(calc='WSe2_fulldiag.gpw',
-#                            filename='WSe2_in_hetero',
+#                            savefile='WSe2_in_hetero.npz',
 #                            kpts=[0],
 #                            bands=(8, 12),
 #                            structure=structure,
