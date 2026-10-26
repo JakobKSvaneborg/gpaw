@@ -85,10 +85,6 @@ class SkewHermitian:
             self.data = data
         else:
             self.data = np.zeros(shape=self._len, dtype=self._dtype)
-        if data is not None:
-            self.data = data
-        else:
-            self.data = np.zeros(shape=self._len, dtype=self._dtype)
 
     def _make_ind_up(self):
         # Choose which independent elements of the skew-Hermitian A are

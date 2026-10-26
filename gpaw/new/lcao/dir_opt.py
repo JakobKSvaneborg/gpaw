@@ -342,16 +342,17 @@ class DirOptLCAO(LCAOEigensolver):
         # print('self.beta')
         # print(beta0)
         prec = []
-        self.hess = []
+        # self.hess = []
 
         for i, wfs in enumerate(ibzwfs):
             w = ((2.0 / wfs.nspins) * wfs.weight) / (3.0 - wfs.nspins)
             if not self.precond:  # only calculate approx. hessian once
-                hess = self.get_approx_analytical_hessian(
+                self.hess = self.get_approx_analytical_hessian(
                     wfs, ibzwfs.dtype, ind_up.a_ux[i])
-            #hess = self.hess
             
-            self.hess.append(hess)
+            hess = self.hess
+            
+            # self.hess.append(hess)
 
             precond = np.zeros_like(hess)
 

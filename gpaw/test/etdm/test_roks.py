@@ -91,35 +91,70 @@ from gpaw.mom import prepare_mom_calculation
 def test_roks_directopt_excitedstate_lcao(in_tmp_dir, gpw_files):
 
     # first the uks part, MIXED
-    #calc = GPAW(gpw_files['h2o_uks_lcao'])
-    #atoms = calc.atoms
-    #atoms.calc = calc
-    #dft = calc._dft
-    #f_sn = excite(calc, 0, 0, spin=(0, 0))
+    # calc = GPAW(gpw_files['h2o_uks_lcao'])
+    # atoms = calc.atoms
+    # atoms.calc = calc
+    # dft = calc._dft
+    # f_sn = excite(calc, 0, 0, spin=(0, 0))
 
-    #dft.change(eigensolver={'name': 'etdm', 'excited_state': True,
-    #                        'searchdir_algo': 'l-bfgs-p'},
-    #           occupations={'name': 'excited', 'numbers': f_sn},
-    #           )
-    #           
-    #atoms.calc = dft.ase_calculator()
-    #e_uks_M = atoms.get_potential_energy()
+    # dft.change(eigensolver={'name': 'etdm', 'excited_state': True,
+    #                         'searchdir_algo': 'l-bfgs-p'},
+    #            occupations={'name': 'excited', 'numbers': f_sn},
+    #            )
+    #            
+    # atoms.calc = dft.ase_calculator()
+    # e_uks_M = atoms.get_potential_energy()
 
     # then the uks TRIPLET
-
+    legacy_gpaw = False
     calc = GPAW(gpw_files['h2o_uks_lcao'])
-    atoms = calc.atoms
-    atoms.calc = calc
-    dft = calc._dft
-    f_sn = excite(calc, 0, 0, spin=(0, 1))
+    atm = calc.atoms
+    if legacy_gpaw:
 
-    dft.change(eigensolver={'name': 'etdm', 'excited_state': True,
-                            'searchdir_algo': 'l-bfgs-p'},
-               occupations={'name': 'excited', 'numbers': f_sn},
-               )
-               
-    atoms.calc = dft.ase_calculator()
-    e_uks_T = atoms.get_potential_energy()
+        calc = GPAW(
+             mode=LCAO(),
+             basis='dzp',
+             occupations={'name': 'fixed-uniform'},
+             eigensolver={'name': 'etdm',
+                          'representation': 'sparse',
+                          'matrix_exp': 'egdecomp',
+                          'searchdir_algo': 'LSR1P',
+                          'linesearch_algo': {'name': 'max-step',
+                                              'max_step': 0.05}},
+             mixer={'backend': 'no-mixing'},
+             spinpol=True,
+             legacy_gpaw=legacy_gpaw,
+             nbands='nao',
+             symmetry='off',
+             maxiter=100,
+             # txt=f'{pwd}temp_new_{representation}_{spinpol}_{matrix_exp}_{searchdir_algo}.txt'
+             txt='-'
+        )
+        atm.calc = calc
+        e = atm.get_potential_energy()
+        # calc.calculate(properties=['energy'], system_changes=None)
+        f_n = excite(calc, 0, 0, spin=(0, 1))
+        # f_n[0] = f_n[0]/2
+        prepare_mom_calculation(calc, atm, f_n, use_fixed_occupations=True)
+        calc.set(eigensolver={'name': 'etdm-lcao',
+                              'excited_state': True})
+        e = atm.get_potential_energy()
+        f = atm.get_forces()
+
+    else:
+        calc = GPAW(gpw_files['h2o_uks_lcao'])
+        atoms = calc.atoms
+        atoms.calc = calc
+        dft = calc._dft
+        f_sn = excite(calc, 0, 0, spin=(0, 1))
+
+        dft.change(eigensolver={'name': 'etdm', 'excited_state': True,
+                                'searchdir_algo': 'LSR1P'},
+                   occupations={'name': 'excited', 'numbers': f_sn},
+                   )
+
+        atoms.calc = dft.ase_calculator()
+        e_uks_T = atoms.get_potential_energy()
 
     # spin purified energy
     e_uks_pur = 2 * e_uks_M - e_uks_T

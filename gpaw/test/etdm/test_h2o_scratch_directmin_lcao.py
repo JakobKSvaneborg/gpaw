@@ -168,10 +168,6 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
         calc = atm.calc
         e = atm.get_potential_energy()
 
-        for i in range(4,6):
-            print(i)
-            print(calc._dft.ibzwfs._wfs_u[0].C_nM.data[i,:10])
-            print()
         # roks occupations
         f_n = excite(calc, 0, 0, spin=(0, 1))
         # this division is necessary, how to remove it????
@@ -193,5 +189,4 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
     analyze = False
     if analyze:
         analyze_energies(representation, spinpol, matrix_exp, searchdir_algo, pwd)
-
 

@@ -158,7 +158,7 @@ class LBFGS:
                     self.beta0 = 1.0e20
                 if precond is not None:
                     self.search_dir.a_ux = apply_precond(precond.a_ux,
-                                                         np.array(q.a_ux))
+                                                         q.a_ux)
                 else:
                     self.search_dir = q * self.beta0
             else:
@@ -282,7 +282,7 @@ class LSR1:
             # BY_K HAS TO BE DEFINED, IS IT A KARRAY? probably
             if precond is not None:
                 by_k = self.g_old.copy()
-                by_k.a_ux = apply_precond(precond.a_ux, np.array(self.dy.a_ux))
+                by_k.a_ux = apply_precond(precond.a_ux, self.dy.a_ux)
             else:
                 by_k = self.dy.copy()
 
