@@ -74,6 +74,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.iter = 0
         self.update_ref_orbitals_counter = 20
         self.excited_state = excited_state
+        self.ortho = 'gramschmidt'
         # This should be true if the excited state is false
         self.need_init_orbs = True
 
@@ -103,7 +104,7 @@ class DirOptLCAO(LCAOEigensolver):
             super().iterate(ibzwfs, density, potential, hamiltonian)
         else:
             # i need to add a keyword for the type of orthonormalization
-            ibzwfs.orthonormalize()
+            ibzwfs.orthonormalize(self.ortho)
 
         # this also does not need to be done if they are read
         nelectrons = density.nvalence - density.charge + pot_calc.charge
@@ -145,16 +146,12 @@ class DirOptLCAO(LCAOEigensolver):
         for wfs in ibzwfs:
             self.ref_orbitals.append(wfs.C_nM.copy())
 
-        # there is a problem when the two spin channels
-        # have different occupations, i have to fix the shape of this
-        # the problem is treating it as an array (which must have equal lenghts)
-        # also when we get to the gradient it wants it as an array.....
-        # vedi anche in old g_vec_u non è un array ma un dictionary,
-        # quindi non ho il problema delle shape.
-        # devo sistemare questo.
         self.ind_up = KArray(self.ind_up, comm=self.objfunc.kpt_comm)
         a_u_init = KArray(a, comm=self.objfunc.kpt_comm)
-        # a_u_init = np.array(a)
+
+        # for excited states use LSR1
+        if self.excited_state:
+            self.searchdir_algo_name = 'LSR1P'
 
         # Initialize ETDM
         self.etdm = ETDM(self.objfunc, a_u_init,
