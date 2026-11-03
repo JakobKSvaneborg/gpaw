@@ -227,12 +227,11 @@ class DirOptLCAO(LCAOEigensolver):
         # One step of etdm
         self.etdm.one_iteration(shuttle, precond=self.prec)
 
-        error = self.objfunc.error
-
         # Calculate the gradient for the next iteration
         self.etdm._gradient = None
         self.etdm.gradient = shuttle
         self.old_gradient = self.etdm.gradient
+        error = self.objfunc.error
 
         # print('grad after')
         # print(self.etdm.gradient[0,:10])

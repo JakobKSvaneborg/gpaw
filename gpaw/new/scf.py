@@ -84,6 +84,9 @@ class SCFLoop:
             eig_error, wfs_error, energies = self.eigensolver.iterate(
                 ibzwfs, density, potential,
                 self.hamiltonian, pot_calc, energies)
+            if getattr(self.eigensolver, 'name', None) == 'etdm-lcao':
+                # Directopt updates the density during the optimization step.
+                dens_error = self.eigensolver.dens_error
             nelectrons = density.nvalence - density.charge + pot_calc.charge
             e_band, e_entropy, e_extrapolation = ibzwfs.calculate_occs(
                 self.occ_calc,
@@ -140,7 +143,6 @@ class SCFLoop:
                     density, ibzwfs, potential.vHt_x)
                 energies.sanity_check()
             elif getattr(self.eigensolver, 'name', False) == 'etdm-lcao':
-                dens_error = self.eigensolver.dens_error
                 energies.sanity_check()
                 density = self.eigensolver.density
                 potential = self.eigensolver.potential

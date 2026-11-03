@@ -108,9 +108,9 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
     temporary test that recalculates from scratch, slow
     """
     atm = h2o_maker(vacuum=5.0)
-    pwd = '/Users/giulia/Desktop/reference/'
+    pwd = '/Users/giale/gpaw-tests/GPAW_new/giulia_lcao_diropt/debugging_nov2026/'
 
-    legacy_gpaw = True
+    legacy_gpaw = False
 
     if legacy_gpaw:
 
@@ -123,7 +123,7 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
                           'matrix_exp': matrix_exp,
                           'searchdir_algo': searchdir_algo,
                           'linesearch_algo': {'name': 'max-step',
-                                              'max_step': 0.05}},
+                                              'max_step': 0.2}},
              mixer={'backend': 'no-mixing'},
              spinpol=True,
              legacy_gpaw=legacy_gpaw,
@@ -152,7 +152,7 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
                                   'matrix_exp': matrix_exp,
                                   'searchdir_algo': searchdir_algo,
                                   'linesearch_algo': {'name': 'max-step',
-                                                      'max_step': 0.05}},
+                                                      'max_step': 0.2}},
                   spinpol=True,
                   mixer={'backend': 'no-mixing'},
                   nbands='nao',
