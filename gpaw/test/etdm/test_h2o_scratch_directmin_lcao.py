@@ -130,17 +130,23 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
              nbands='nao',
              symmetry='off',
              maxiter=100,
+             convergence={'density': 1e-5},
              # txt=f'{pwd}temp_new_{representation}_{spinpol}_{matrix_exp}_{searchdir_algo}.txt'
              txt='-'
         )
         atm.calc = calc
         e = atm.get_potential_energy()
         # calc.calculate(properties=['energy'], system_changes=None)
-        f_n = excite(calc, 0, 0, spin=(0, 1))
+        f_n = excite(calc, 0, 0, spin=(0, 0))
         # f_n[0] = f_n[0]/2
         prepare_mom_calculation(calc, atm, f_n, use_fixed_occupations=True)
         calc.set(eigensolver={'name': 'etdm-lcao',
-                              'excited_state': True})
+                              'excited_state': True,
+                              'representation': representation,
+                              'matrix_exp': matrix_exp,
+                              'searchdir_algo': searchdir_algo,
+                              'linesearch_algo': {'name': 'max-step',
+                                                  'max_step': 0.2}})
         e = atm.get_potential_energy()
         f = atm.get_forces()
 
@@ -169,10 +175,16 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
         e = atm.get_potential_energy()
 
         # roks occupations
-        f_n = excite(calc, 0, 0, spin=(0, 1))
+        f_n = excite(calc, 0, 0, spin=(0, 0))
         # this division is necessary, how to remove it????
         # f_n[0] = f_n[0] / 2
-        dft.change(eigensolver={'name': 'etdm', 'excited_state': True},
+        dft.change(eigensolver={'name': 'etdm',
+                               'excited_state': True,
+                               'representation': representation,
+                               'matrix_exp': matrix_exp,
+                               'searchdir_algo': searchdir_algo,
+                               'linesearch_algo': {'name': 'max-step',
+                                                   'max_step': 0.2}},
                    occupations={'name': 'excited', 'numbers': f_n})
         atm.calc = dft.ase_calculator()
         e = atm.get_potential_energy()
