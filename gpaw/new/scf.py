@@ -42,6 +42,8 @@ class SCFLoop:
         self.niter = 0
         self.update_density_and_potential = True
         self.fix_fermi_level = False
+        if getattr(eigensolver, 'name', None) == 'etdm-lcao':
+            eigensolver.occ_calc = occ_calc
 
     def __repr__(self):
         return 'SCFLoop(...)'
