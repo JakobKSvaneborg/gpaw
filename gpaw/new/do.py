@@ -57,10 +57,10 @@ class DirectOptimizationLcao(Eigensolver):
     def todict(self):
         return {'converge_unocc': self.converge_unocc,
                 'representation': self.representation,
-                'self.matrix_exp': self.matrix_exp,
+                'matrix_exp': self.matrix_exp,
                 'searchdir_algo': self.searchdir_algo,
                 'linesearch_algo': self.linesearch_algo,
-                'self.excited_state': self.excited_state}
+                'excited_state': self.excited_state}
 
     def build_lcao(self, basis, relpos_ac,
                    cell_cv, symmetries, hamiltonian,
