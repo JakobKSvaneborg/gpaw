@@ -11,7 +11,6 @@ from ase.lattice.hexagonal import Graphene
 from ase.units import Bohr
 
 from gpaw import FD, GPAW, LCAO, PW, Davidson, FermiDirac, Mixer
-from gpaw.dft import DFT
 from gpaw.directmin.derivatives import Davidson as SICDavidson
 from gpaw.directmin.etdm_fdpw import FDPWETDM
 from gpaw.directmin.etdm_lcao import LCAOETDM
@@ -764,43 +763,7 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def c2h4_do_lcao(self):
-        atoms = Atoms(
-            'C2H4',
-            [
-                [6.68748500e-01, 2.00680000e-04, 5.55800000e-05],
-                [-6.68748570e-01, -2.00860000e-04, -5.51500000e-05],
-                [4.48890600e-01, -5.30146300e-01, 9.32670330e-01],
-                [4.48878120e-01, -5.30176640e-01, -9.32674730e-01],
-                [-1.24289513e00, 1.46164400e-02, 9.32559990e-01],
-                [-1.24286000e00, -1.46832100e-02, -9.32554970e-01],
-            ],
-        )
-        atoms.center(vacuum=4)
-        eigensolver = LCAOETDM(
-            searchdir_algo={'name': 'l-sr1p'},
-            linesearch_algo={'name': 'max-step'}
-        )
-        calc = self.GPAW(
-            legacy_gpaw=True,
-            mode='lcao',
-            basis='dzp',
-            h=0.24,
-            xc='PBE',
-            symmetry='off',
-            occupations={'name': 'fixed-uniform'},
-            eigensolver=eigensolver,
-            mixer={'backend': 'no-mixing'},
-            nbands='nao',
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
-        )
-        atoms.calc = calc
-        atoms.get_potential_energy()
-        return atoms.calc
-
-
-    @gpwfile
-    def c2h4_do_lcao_new(self):
+    def c2h4_do_lcao(self, legacy_gpaw=True):
         atoms = Atoms(
             'C2H4',
             [
@@ -814,11 +777,9 @@ class GPWFiles(CachedFilesHandler):
         )
         atoms.center(vacuum=4)
         eigensolver = {'name': 'etdm-lcao',
-            'searchdir_algo': 'LSR1P',
-            'linesearch_algo': {'name': 'max-step', 'max_step': 0.05}
-                        }
-        dft = DFT(
-            atoms,
+                      'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
+        calc = self.GPAW(
+            legacy_gpaw=legacy_gpaw,
             mode='lcao',
             basis='dzp',
             h=0.24,
@@ -828,9 +789,11 @@ class GPWFiles(CachedFilesHandler):
             eigensolver=eigensolver,
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
+            convergence={'energy': 0.0005,
+                         'density': 1.0e-4,
+                         'eigenstates': 4.0e-8},
         )
-        atoms.calc = dft.ase_calculator()
+        atoms.calc = calc
         atoms.get_potential_energy()
         return atoms.calc
 
