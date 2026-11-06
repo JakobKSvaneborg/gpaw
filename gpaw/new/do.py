@@ -39,8 +39,8 @@ class DirectOptimizationLcao(Eigensolver):
 
     def __init__(self,
                  representation='sparse',
-                 matrix_exp='egdecomp',
-                 searchdir_algo='l-bfgs',
+                 matrix_exp='pade-approx',
+                 searchdir_algo='l-bfgs-p',
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
                  converge_unocc: bool = False,

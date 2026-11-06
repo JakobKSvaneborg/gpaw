@@ -174,7 +174,6 @@ def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
         calc = atm.calc
         e = atm.get_potential_energy()
 
-        # roks occupations
         f_n = excite(calc, 0, 0, spin=(0, 0))
         # this division is necessary, how to remove it????
         # f_n[0] = f_n[0] / 2

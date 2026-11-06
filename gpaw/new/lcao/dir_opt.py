@@ -19,8 +19,8 @@ class DirOptLCAO(LCAOEigensolver):
                  occ_calc,
                  mixer,
                  representation='sparse',
-                 matrix_exp='egdecomp',
-                 searchdir_algo_name='l-bfgs',
+                 matrix_exp='pade-approx',
+                 searchdir_algo_name='l-bfgs-p',
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
                  excited_state=False
@@ -44,7 +44,7 @@ class DirOptLCAO(LCAOEigensolver):
                 gradient with respect to the elements of the anti-Hermitian
                 matrix for the exponential transformation.
                 Can be one of 'pade-approx' or 'egdecomp'
-                Defaults to 'egdecomp'.
+                Defaults to 'pade-approx'.
             searchdir_algo_name: str
                 Search direction algorithm. Can be one of the algorithms
                 available in searchdir.py:
@@ -53,7 +53,7 @@ class DirOptLCAO(LCAOEigensolver):
                     in :doi:`10.1016/j.cpc.2021.108047`
                 'LSR1': limited-memory SR1 algorithm presented in
                     :doi:`10.1021/acs.jctc.0c00597`
-                Defaults to 'l-bfgs'.
+                Defaults to 'l-bfgs-p'.
             linesearch_algo: dict
                 Line search algorithm, only max step is implemented.
                 'max-step': The quasi-Newton step is scaled if it exceeds a

@@ -399,78 +399,19 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def h2o_do_lcao(self):
+    def h2o_do_lcao(self, legacy_gpaw=True, convergence=None, eigensolver=None):
         atm = self.h2o_maker(vacuum=5.0)
         atm.calc = self.GPAW(
-            legacy_gpaw=True,
+            legacy_gpaw=legacy_gpaw,
             mode=LCAO(),
             basis='dzp',
             occupations={'name': 'fixed-uniform'},
-            eigensolver={'name': 'etdm-lcao'},
+            eigensolver=eigensolver or {'name': 'etdm-lcao'},
+            convergence=convergence,
             mixer={'backend': 'no-mixing'},
             nbands='nao',
             symmetry='off',
         )
-        atm.get_potential_energy()
-        return atm.calc
-
-    @gpwfile
-    def h2o_do_lcao_new(self):
-        atm = self.h2o_maker(vacuum=5.0)
-        dft = DFT(atm,
-                  mode={'name': 'lcao'},
-                  eigensolver={'name': 'etdm',
-                                'linesearch_algo': {'name': 'max-step',
-                                                        'max_step': 0.05}},
-                  mixer={'backend': 'no-mixing'},
-                  nbands='nao',
-                  basis='dzp',
-                  occupations={'name': 'fixed-uniform'},
-                  symmetry='off',
-                  spinpol=True,
-                  converge=False,
-                  txt='-')
-        atm.calc = dft.ase_calculator()
-        atm.get_potential_energy()
-        return atm.calc
-
-    @gpwfile
-    def h2o_roks_lcao(self):
-        atm = self.h2o_maker(vacuum=5.0)
-        dft = DFT(atm,
-                  mode={'name': 'lcao'},
-                  eigensolver={'name': 'etdm',
-                               'roks': True,
-                               'linesearch_algo': {'name': 'max-step',
-                                                   'max_step': 0.05}},
-                  mixer={'backend': 'no-mixing'},
-                  nbands='nao',
-                  basis='dzp',
-                  occupations={'name': 'fixed-uniform'},
-                  symmetry='off',
-                  spinpol=False,
-                  converge=False,
-                  txt='-')
-        atm.calc = dft.ase_calculator()
-        atm.get_potential_energy()
-        return atm.calc
-
-
-    @gpwfile
-    def h2o_uks_lcao(self):
-        atm = self.h2o_maker(vacuum=5.0)
-        dft = DFT(atm,
-            spinpol=True,
-            mode={'name': 'lcao'},
-            basis='dzp',
-            occupations={'name': 'fixed-uniform'},
-            eigensolver={'name': 'etdm-lcao'},
-            mixer={'backend': 'no-mixing'},
-            nbands='nao',
-            symmetry='off',
-            converge=False,
-        )
-        atm.calc = dft.ase_calculator()
         atm.get_potential_energy()
         return atm.calc
 
