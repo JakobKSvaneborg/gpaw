@@ -297,10 +297,10 @@ class DirOptLCAO(LCAOEigensolver):
             for u, wfs in enumerate(ibzwfs):
                 n_dim = self.objfunc._a_vec_u[u]._ndim
                 self.ref_orbitals[u].data = np.copy(wfs.C_nM.data[:n_dim])
-                # self.etdm.a_u[u] = np.zeros_like(
-                #     self.etdm.a_u[u])
-                self.objfunc._a_vec_u[u].data = np.zeros_like(
-                    self.objfunc._a_vec_u[u].data)
+
+            # The accumulated rotation is now included in the reference.
+            self.etdm.a_u = 0.0 * self.etdm.a_u
+            self.objfunc.a_vec_u = self.etdm.a_u.a_ux
 
             self.iter = 1
             self.etdm.searchdir_algo.reset()
