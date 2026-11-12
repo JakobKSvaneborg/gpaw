@@ -1,203 +1,95 @@
-from gpaw import GPAW
-import pytest
-from gpaw import LCAO, PW
-from gpaw.directmin.etdm_lcao import LCAOETDM
-from gpaw.new.do import DirectOptimizationLcao
-from gpaw.new.lcao.dir_opt import DirOptLCAO
-from gpaw.new.pwfd.diropt import DirOptPWFD
 import numpy as np
+import pytest
 from ase import Atoms
+
 from gpaw.dft import DFT
-import os
-from gpaw.new.etdm.tools import excite
 from gpaw.mom import prepare_mom_calculation
+from gpaw.new.etdm.tools import excite
 
 
 def h2o_maker(vacuum, t=np.pi / 180 * 104.51, eps=0, **kwargs):
-
     d = 0.9575
-    H2O = Atoms('OH2',
-                positions=[(0, 0, 0),
-                           (d + eps, 0, 0),
-                           (d * np.cos(t), d * np.sin(t), 0)], **kwargs)
-    H2O.center(vacuum=vacuum)
-    return H2O
+    atoms = Atoms('OH2',
+                  positions=[(0, 0, 0),
+                             (d + eps, 0, 0),
+                             (d * np.cos(t), d * np.sin(t), 0)], **kwargs)
+    atoms.center(vacuum=vacuum)
+    return atoms
 
 
-def analyze_energies(representation, spinpol, matrix_exp, searchdir_algo, pwd):
-    import subprocess
-    import sys
+@pytest.mark.do
+@pytest.mark.mom
+@pytest.mark.parametrize('update_numbers', [True, False])
+def test_h2o(monkeypatch, update_numbers):
+    """Force a MOM assignment change after several optimization steps."""
+    atoms = h2o_maker(vacuum=5.0)
+    eigensolver = {'name': 'etdm-lcao',
+                  'representation': 'full',
+                  'matrix_exp': 'egdecomp',
+                  'searchdir_algo': 'LSR1P',
+                  'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
+    dft = DFT(atoms, mode={'name': 'lcao'}, basis='dzp', spinpol=True,
+              nbands='nao', symmetry='off', eigensolver=eigensolver,
+              occupations={'name': 'fixed-uniform'},
+              mixer={'backend': 'no-mixing'},
+              convergence={'density': 1e-5}, maxiter=100,
+              converge=False, txt=None)
+    ground_calc = dft.ase_calculator()
+    atoms.calc = ground_calc
+    atoms.get_potential_energy()
+    f_sn = np.asarray(excite(ground_calc, 0, 0, spin=(0, 0)))
 
-    print("start")
-    new_file = f'{pwd}temp_new_{representation}_{spinpol}_{matrix_exp}_{searchdir_algo}.txt'
-    old_file = f'{pwd}temp_old_{representation}_{spinpol}_{matrix_exp}_{searchdir_algo}.txt'
-    command = f'/Users/giulia/Desktop/read_test.sh {new_file} {old_file}'
-    subprocess.call([command], shell=True)
+    dft.change(eigensolver=dict(eigensolver, excited_state=True))
+    atoms.calc = dft.ase_calculator()
+    mom = prepare_mom_calculation(atoms.calc, atoms, f_sn,
+                                  update_numbers=update_numbers)
+    solver = dft.scf_loop.eigensolver
+    update_occupations = mom.update_occupations
+    check_mom = solver.check_mom
+    swapped = False
+    restarts = []
 
-    file_new = open(f'{new_file}_numbers.txt', 'r')
-    file_old = open(f'{old_file}_numbers.txt', 'r')
+    def force_assignment_change():
+        nonlocal swapped
+        force = (not swapped and hasattr(solver, 'etdm') and
+                 solver.etdm.searchdir_algo.local_iter >= 3)
+        if force:
+            wfs = next(iter(dft.ibzwfs))
+            occupied = np.flatnonzero(wfs.occ_n > 1e-10)[-1]
+            unoccupied = np.flatnonzero(wfs.occ_n <= 1e-10)[0]
+            indices = [occupied, unoccupied]
+            wfs.C_nM.data[indices] = wfs.C_nM.data[indices[::-1]]
+            wfs._P_ani = None
+            swapped = True
 
-    new_num = []
-    with file_new:
-        for line in file_new:
-            new_num.append(float(((line.strip('\n')).strip('c'))))
-        new_num = np.array(new_num)
-    file_new.close()
+        numbers = update_occupations()
+        if force:
+            assert numbers[wfs.spin, occupied] == 0.0
+            assert numbers[wfs.spin, unoccupied] == 1.0
+        return numbers
 
-    old_num = []
-    with file_old:
-        for line in file_old:
-            old_num.append(float(((line.strip('\n')).strip('c'))))
-        old_num = np.array(old_num)
-    file_old.close()
+    def check_restart(*args):
+        result = check_mom(*args)
+        if result is not None:
+            restarts.append(dft.scf_loop.niter)
+            assert swapped
+            assert solver.etdm.searchdir_algo.local_iter == 0
+            assert not solver.precond
+            for a_x in solver.etdm.a_u.a_ux:
+                np.testing.assert_array_equal(a_x, 0.0)
+        return result
 
-    output = open(f'{pwd}OUT.txt', 'a')
-    sys.stdout = output
+    monkeypatch.setattr(mom, 'update_occupations', force_assignment_change)
+    monkeypatch.setattr(solver, 'check_mom', check_restart)
+    energy = atoms.get_potential_energy()
 
-    print("################################################################")
-    print("---------CALCULATION INFO---------")
-    print(representation, spinpol, matrix_exp, searchdir_algo)
-    print('------------------------------------')
-    print("Gpaw old iterations:", len(old_num))
-    print("Gpaw new iterations:", len(new_num))
-
-    if len(new_num) < len(old_num):
-        shorter = new_num
-        longer = old_num
-        longer_name = "old"
+    assert swapped
+    assert len(restarts) == 1
+    assert energy == pytest.approx(-5.0919124258, abs=1e-4)
+    if update_numbers:
+        for spin in range(2):
+            np.testing.assert_array_equal(
+                mom.numbers[spin], atoms.calc.get_occupation_numbers(spin=spin))
     else:
-        shorter = old_num
-        longer = new_num
-        longer_name = "new"
-
-    for i in range(len(shorter)):
-
-        diff = new_num[i] - old_num[i]
-        row = [old_num[i], new_num[i], '', diff]
-
-        if diff == 0.:
-            row[2] = 'ok'
-
-        print('{: >12} {: >12} {: >8} {: > 3.2e}'.format(*row))
-
-    for j in range(len(shorter), len(longer)):
-        if longer_name == "new":
-            print('{: >12} {: >12}'.format(' ', longer[j]))
-        else:
-            print('{: >12} {: >12}'.format(longer[j], ' '))
-    print("################################################################")
-    print()
-    print()
-    # os.remove(new_file)
-    # os.remove(old_file)
-    # os.remove(f'{new_file}_numbers.txt')
-    # os.remove(f'{old_file}_numbers.txt')
-
-# ['full', 'u-invar', 'sparse']
-# [False, True]
-# ['egdecomp', 'pade-approx']
-# ['l-bfgs', 'l-bfgs-p', 'LSR1P']
-
-# full, True, egdecomp, lbfgsp
-@pytest.mark.parametrize("representation", ['full'])
-@pytest.mark.parametrize("matrix_exp", ['egdecomp'])
-@pytest.mark.parametrize("searchdir_algo", ['LSR1P'])
-def test_h2o(representation, matrix_exp, searchdir_algo, gpw_files):
-
-    """
-    temporary test that recalculates from scratch, slow
-    """
-    atm = h2o_maker(vacuum=5.0)
-    pwd = '/Users/giale/gpaw-tests/GPAW_new/giulia_lcao_diropt/debugging_nov2026/'
-
-    legacy_gpaw = False
-
-    if legacy_gpaw:
-
-        calc = GPAW(
-             mode=LCAO(),
-             basis='dzp',
-             occupations={'name': 'fixed-uniform'},
-             eigensolver={'name': 'etdm',
-                          'representation': representation,
-                          'matrix_exp': matrix_exp,
-                          'searchdir_algo': searchdir_algo,
-                          'linesearch_algo': {'name': 'max-step',
-                                              'max_step': 0.2}},
-             mixer={'backend': 'no-mixing'},
-             spinpol=True,
-             legacy_gpaw=legacy_gpaw,
-             nbands='nao',
-             symmetry='off',
-             maxiter=100,
-             convergence={'density': 1e-5},
-             # txt=f'{pwd}temp_new_{representation}_{spinpol}_{matrix_exp}_{searchdir_algo}.txt'
-             txt='-'
-        )
-        atm.calc = calc
-        e = atm.get_potential_energy()
-        # calc.calculate(properties=['energy'], system_changes=None)
-        f_n = excite(calc, 0, 0, spin=(0, 0))
-        # f_n[0] = f_n[0]/2
-        prepare_mom_calculation(calc, atm, f_n, use_fixed_occupations=True)
-        calc.set(eigensolver={'name': 'etdm-lcao',
-                              'excited_state': True,
-                              'representation': representation,
-                              'matrix_exp': matrix_exp,
-                              'searchdir_algo': searchdir_algo,
-                              'linesearch_algo': {'name': 'max-step',
-                                                  'max_step': 0.2}})
-        e = atm.get_potential_energy()
-        f = atm.get_forces()
-
-    else:
-        dft = DFT(atm,
-                  mode={'name': 'lcao'},
-                  eigensolver={'name': 'etdm',
-                                  'representation': representation,
-                                  'matrix_exp': matrix_exp,
-                                  'searchdir_algo': searchdir_algo,
-                                  'linesearch_algo': {'name': 'max-step',
-                                                      'max_step': 0.2}},
-                  spinpol=True,
-                  mixer={'backend': 'no-mixing'},
-                  nbands='nao',
-                  basis='dzp',
-                  occupations={'name': 'fixed-uniform'},
-                  symmetry='off',
-                  maxiter=100,
-                  converge=False,
-                  convergence={'density': 1e-5},
-                  txt='-')
-
-        atm.calc = dft.ase_calculator()
-        calc = atm.calc
-        e = atm.get_potential_energy()
-
-        f_n = excite(calc, 0, 0, spin=(0, 0))
-        # this division is necessary, how to remove it????
-        # f_n[0] = f_n[0] / 2
-        dft.change(eigensolver={'name': 'etdm',
-                               'excited_state': True,
-                               'representation': representation,
-                               'matrix_exp': matrix_exp,
-                               'searchdir_algo': searchdir_algo,
-                               'linesearch_algo': {'name': 'max-step',
-                                                   'max_step': 0.2}},
-                   occupations={'name': 'excited', 'numbers': f_n})
-        atm.calc = dft.ase_calculator()
-        e = atm.get_potential_energy()
-        f = atm.get_forces()
-
-    target_pot_en = -13.643156256566218
-    abs_force_tol, abs_en_tol = 1e-2, 1.0e-4
-    f2 = np.array([[-1.11463, -1.23723, 0.0],
-                   [1.35791, 0.00827, 0.0],
-                   [-0.34423, 1.33207, 0.0]])
-    # assert e == pytest.approx(target_pot_en, abs=abs_en_tol)
-    # assert f == pytest.approx(f2, abs=abs_force_tol)
-
-    analyze = False
-    if analyze:
-        analyze_energies(representation, spinpol, matrix_exp, searchdir_algo, pwd)
+        np.testing.assert_array_equal(mom.numbers, f_sn)
 

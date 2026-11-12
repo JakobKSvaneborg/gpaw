@@ -92,11 +92,15 @@ class SCFLoop:
                 density = self.eigensolver.density
                 potential = self.eigensolver.potential
             nelectrons = density.nvalence - density.charge + pot_calc.charge
-            e_band, e_entropy, e_extrapolation = ibzwfs.calculate_occs(
-                self.occ_calc,
-                nelectrons,
-                fix_fermi_level=self.fix_fermi_level)
-            # print(ibzwfs.get_all_eigs_and_occs()[1])
+            if (getattr(self.eigensolver, 'name', None) == 'etdm-lcao' and
+                    getattr(self.occ_calc.occ, 'name', None) == 'mom'):
+                # occupation numbers evaluated inside the direct optimizer
+                e_band = e_entropy = e_extrapolation = 0.0
+            else:
+                e_band, e_entropy, e_extrapolation = ibzwfs.calculate_occs(
+                    self.occ_calc,
+                    nelectrons,
+                    fix_fermi_level=self.fix_fermi_level)
 
             if hasattr(self.hamiltonian, 'hybrid_energy_contributions'):
                 ecc, evc, evv, dekin = (

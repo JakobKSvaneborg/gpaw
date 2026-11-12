@@ -683,7 +683,7 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def co_mom_do_lcao_forces(self):
+    def co_mom_do_lcao_forces(self, legacy_gpaw=True):
         L = 4.0
         d = 1.13
         atoms = Atoms(
@@ -694,7 +694,7 @@ class GPWFiles(CachedFilesHandler):
         atoms.set_cell([L, L, L])
         atoms.set_pbc(True)
         calc = self.GPAW(
-            legacy_gpaw=True,
+            legacy_gpaw=legacy_gpaw,
             mode='lcao',
             basis='dzp',
             h=0.22,
@@ -702,7 +702,9 @@ class GPWFiles(CachedFilesHandler):
             spinpol=True,
             symmetry='off',
             occupations={'name': 'fixed-uniform'},
-            eigensolver={'name': 'etdm-lcao', 'linesearch_algo': 'max-step'},
+            eigensolver={'name': 'etdm-lcao',
+                         'linesearch_algo': {'name': 'max-step',
+                                             'max_step': 0.2}},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
             convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
@@ -712,15 +714,17 @@ class GPWFiles(CachedFilesHandler):
         return atoms.calc
 
     @gpwfile
-    def h2o_mom_do_lcao(self):
+    def h2o_mom_do_lcao(self, legacy_gpaw=True):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
-            legacy_gpaw=True,
+            legacy_gpaw=legacy_gpaw,
             mode=LCAO(),
             basis='dzp',
             h=0.22,
             occupations={'name': 'fixed-uniform'},
-            eigensolver='etdm-lcao',
+            eigensolver={'name': 'etdm-lcao',
+                         'linesearch_algo': {'name': 'max-step',
+                                             'max_step': 0.2}},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
             symmetry='off',

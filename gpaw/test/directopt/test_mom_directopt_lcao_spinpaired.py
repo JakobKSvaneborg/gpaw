@@ -23,12 +23,9 @@ def test_mom_directopt_lcao_spinpaired(in_tmp_dir, gpw_files, legacy_gpaw):
                   'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
     if legacy_gpaw:
         calc.set(eigensolver=eigensolver)
-        prepare_mom_calculation(calc, atoms, f_sn)
     else:
-        # New GPAW currently uses fixed excited-state occupations.
-        calc.dft.change(
-            eigensolver=eigensolver,
-            occupations={'name': 'excited', 'numbers': f_sn})
+        calc.dft.change(eigensolver=eigensolver)
+    prepare_mom_calculation(calc, atoms, f_sn)
     e = atoms.get_potential_energy()
 
     if legacy_gpaw:

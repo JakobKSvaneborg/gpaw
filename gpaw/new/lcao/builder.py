@@ -84,13 +84,16 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
             else:
                 name = 'lcao'
             es = es.from_param({'name': name, **es.params})
-        return es.build_lcao(self.basis,
-                             self.relpos_ac,
-                             self.grid.cell_cv,
-                             self.ibz.symmetries,
-                             hamiltonian,
-                             self.create_occupation_number_calculator,
-                             self.create_mixer)
+        eigensolver = es.build_lcao(self.basis,
+                                    self.relpos_ac,
+                                    self.grid.cell_cv,
+                                    self.ibz.symmetries,
+                                    hamiltonian,
+                                    self.create_occupation_number_calculator,
+                                    self.create_mixer)
+        if getattr(eigensolver, 'name', None) == 'etdm-lcao':
+            eigensolver.log = self.log
+        return eigensolver
 
     def read_ibz_wave_functions(self, reader):
         c = 1
