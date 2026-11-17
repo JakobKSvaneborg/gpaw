@@ -15,7 +15,7 @@ from gpaw.core import PWArray, PWDesc, UGArray, UGDesc
 from gpaw.core.arrays import XArray
 from gpaw.core.atom_arrays import AtomArrays
 from gpaw.core.pwacf import PWAtomCenteredFunctions
-from gpaw.mpi import broadcast
+from gpaw.mpi import broadcast, serial_comm
 from gpaw.new import zips as zip
 from gpaw.new.ibzwfs import IBZWaveFunctions
 from gpaw.new.logger import Logger
@@ -91,7 +91,9 @@ def ibz2bz(ibzwfs: PWFDIBZWaveFunctions,
            forces: bool = False) -> tuple[list[Psit], int]:
     """Compute BZ from IBZ and distribute."""
     log = log or Logger(None, None)
-    nocc = ibzwfs.number_of_occupied_bands()
+    nocc_s = ibzwfs.highest_occupied_bands()
+    nocc = int(np.max(nocc_s))
+
     nspins = ibzwfs.nspins
     ibz = ibzwfs.ibz
     log(ibz)
@@ -154,7 +156,7 @@ def ibz2bz(ibzwfs: PWFDIBZWaveFunctions,
                     comm.send(psit_nG.data[na:nb], rank,
                               block=False, tag=K * nspins + spin))
 
-    _, occ_skn = ibzwfs.get_all_eigs_and_occs(broadcast=True)
+    occ_skn = ibzwfs.get_all_occs(broadcast=True)
 
     pw = ibzwfs._wfs_u[0].psit_nX.desc.new(comm=None)
 
@@ -202,7 +204,6 @@ class PWHybridHamiltonian(PWHamiltonian):
                  xc,
                  setups: Setups,
                  relpos_ac,
-                 atomdist,
                  log,
                  bz,
                  kpt_comm,
@@ -275,7 +276,7 @@ class PWHybridHamiltonian(PWHamiltonian):
 
     def apply_orbital_dependent(self,
                                 ibzwfs: IBZWaveFunctions,
-                                D_asii,
+                                D_asii: AtomArrays,
                                 psit2_nG: XArray,
                                 spin: int,
                                 Htpsit2_nG: XArray | None = None,
@@ -286,6 +287,10 @@ class PWHybridHamiltonian(PWHamiltonian):
         assert isinstance(psit2_nG, PWArray)
         assert Htpsit2_nG is None or isinstance(Htpsit2_nG, PWArray)
         assert isinstance(ibzwfs, PWFDIBZWaveFunctions)
+
+        if D_asii.layout.atomdist.comm.size != ibzwfs.atomdist.comm.size:
+            D_asii = D_asii.redist(
+                ibzwfs.atomdist, serial_comm, ibzwfs.kpt_band_comm)
 
         if F_av is not None:
             F1_av = np.zeros_like(F_av)
@@ -329,21 +334,6 @@ class PWHybridHamiltonian(PWHamiltonian):
             self.devv -= ev * ibzwfs.spin_degeneracy
             self.devc -= ec * ibzwfs.spin_degeneracy
 
-        # distribute V_aii
-        V2_aii = V_aii.gather(broadcast=True)
-
-        if F1_av is not None and u == 0 and wfs.weight != 0.0:
-            for a, V_ii in V2_aii.items():
-                for psit in self.mypsits:
-                    dP_anvi = psit.dP_anvi
-                    assert dP_anvi is not None
-                    force_v = np.einsum('ni, nvi, n -> v',
-                                        psit.P_ani[a] @ V_ii,
-                                        dP_anvi[a].conj(),
-                                        psit.f_n).real
-                    force_v = 2 / self.nbzk * force_v
-                    F1_av[a] += force_v
-
         evv = self._apply1(spin, D_aii, pt_aiG,
                            psit2_nG, Htpsit2_nG,
                            kweight, wfs.myocc_n, V_aii,
@@ -357,6 +347,45 @@ class PWHybridHamiltonian(PWHamiltonian):
         if F1_av is not None:
             assert F_av is not None
             F_av += ibzwfs.spin_degeneracy * F1_av
+
+    def force_contribution(self,
+                           ibzwfs: PWFDIBZWaveFunctions,
+                           D_asii: AtomArrays) -> np.ndarray:
+        from gpaw.hybrids.paw import pawexxvv
+
+        self.update_wave_functions(ibzwfs, forces=True)
+
+        F_av = np.zeros((len(D_asii), 3))
+        spin_degeneracy = 2 // D_asii.dims[0]
+
+        V_asii = D_asii.new()
+        for a, D_sii in D_asii.items():
+            for spin, D_ii in enumerate(D_sii):
+                if spin_degeneracy == 2:
+                    D_ii = 0.5 * D_ii
+                VV_ii = pawexxvv(self.VV_app[a], D_ii)
+                VC_ii = self.VC_aii[a]
+                V_ii = -VC_ii - 2 * VV_ii
+                V_asii[a][spin] = V_ii
+
+        V_asii = V_asii.gather(broadcast=True)
+        for a, V_sii in V_asii.items():
+            for psit in self.mypsits:
+                dP_anvi = psit.dP_anvi
+                assert dP_anvi is not None
+                force_v = np.einsum('ni, nvi, n -> v',
+                                    psit.P_ani[a] @ V_sii[psit.spin],
+                                    dP_anvi[a].conj(),
+                                    psit.f_n).real
+                F_av[a] += 2 * spin_degeneracy / self.nbzk * force_v
+
+        for wfs in ibzwfs.zero_padded_iter():
+            self.apply_orbital_dependent(
+                ibzwfs, D_asii, wfs.psit_nX, wfs.spin,
+                calculate_energy=False, F_av=F_av)
+
+        self.comm.sum(F_av)
+        return F_av
 
     def _apply1(self,
                 spin: int,
@@ -510,7 +539,7 @@ class PWHybridHamiltonian(PWHamiltonian):
                        Q_anL,
                        f1, f2_n, self.nbzk, self.delta_aiiL,
                        psit1.dP_anvi,
-                       n1, eikR_a, F1_av, w)
+                       n1, eikR_a, F1_av, w, self.exx_fraction)
                 continue
             if self.real:
                 ghat_GA[0] *= 0.5
@@ -533,9 +562,9 @@ class PWHybridHamiltonian(PWHamiltonian):
 
 
 def forces(ghat_aLG, vrhot2_nG, P2_ani, Q2_anL, f1, f2_n, nbzk, delta_aiiL,
-           dP_anvi, n1, eikR_a, F_av, w):
+           dP_anvi, n1, eikR_a, F_av, w, exx_fraction):
     f12_n = f1 * f2_n
-    w *= 1 / nbzk
+    w *= 1 / nbzk * exx_fraction * 4
     for a, F_nvL in ghat_aLG.derivative(vrhot2_nG).items():
         F_av[a] -= 0.25 * w * np.einsum('n, nL, nvL -> v',
                                         f12_n,
@@ -579,7 +608,6 @@ def non_self_consistent_hybrid_xc_energy(
         exx,
         dft.setups,
         dft.relpos_ac,
-        dft.density.D_asii.layout.atomdist,
         log,
         ibzwfs.ibz.bz,
         ibzwfs.kpt_comm,
@@ -638,6 +666,6 @@ def _semilocal_xc_energy(dft: DFT,
     for a, D_sii in dft.density.D_asii.items():
         D_sp = np.array([pack_density(D_ii.real) for D_ii in D_sii])
         energy += slxc.calculate_paw_correction(dft.setups[a], D_sp)
-    energy = dft.density.nt_sR.desc.comm.sum_scalar(energy)
+    energy = dft.density.comm.sum_scalar(energy)
     energy += slxc.calculate(nt_sr)[0]
     return energy

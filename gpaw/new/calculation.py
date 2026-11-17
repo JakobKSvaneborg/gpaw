@@ -68,7 +68,10 @@ units = {'energy': Ha,
          'magmom': 1.0,
          'magmoms': 1.0,
          'non_collinear_magmom': 1.0,
-         'non_collinear_magmoms': 1.0}
+         'non_collinear_magmoms': 1.0,
+         # SJM specific results
+         'excess_electrons': 1.0,
+         'electrode_potential': Ha}
 
 
 class DFT:
@@ -104,7 +107,9 @@ class DFT:
         txt: str | Path | IO[str] | Logger | None = '-',
         communicator: MPIComm | None = None,
         converge=True,
-        _components=None,
+        _components: tuple[IBZWaveFunctions, Density, Potential,
+                           Setups, SCFLoop, Any, Any,
+                           Parameters, Any] | None = None,
         _parameters=None):
         """Create a DFT object.
 
@@ -221,17 +226,23 @@ class DFT:
         self.relpos_ac = np.ascontiguousarray(atoms.get_scaled_positions())
         self.comm.broadcast(self.relpos_ac, 0)
 
-        atomdist = self.density.D_asii.layout.atomdist
+        atomdist = self.density.atomdist
         grid = self.density.nt_sR.desc
         rank_a = grid.ranks_from_fractional_positions(self.relpos_ac)
         atomdist = AtomDistribution(rank_a, atomdist.comm)
+        wf_grid = self.potential.vt_sR.desc
+        if wf_grid.comm.size != grid.comm.size:
+            rank_a = wf_grid.ranks_from_fractional_positions(self.relpos_ac)
+            wf_atomdist = AtomDistribution(rank_a, wf_grid.comm)
+        else:
+            wf_atomdist = atomdist
 
-        self.pot_calc.move(self.relpos_ac, atomdist)
-        self.ibzwfs.move(self.relpos_ac, atomdist)
+        self.pot_calc.move(self.relpos_ac, atomdist, wf_atomdist)
+        self.ibzwfs.move(self.relpos_ac, wf_atomdist)
         self.density.move(self.relpos_ac, atomdist)
         if self.ibzwfs.has_wave_functions():
             self.density.update(self.ibzwfs)
-        self.potential.move(atomdist)
+        self.potential.move(wf_atomdist)
         self.scf_loop.hamiltonian.move(self.relpos_ac)
         self.scf_loop.mixer.move(self.relpos_ac, atomdist)
 
@@ -301,6 +312,9 @@ class DFT:
                  f'(reference = {self.setups.Eref * Ha:.6f})\n')
         self.energies.summary(self.log)
 
+        for ext in self.pot_calc.extensions:
+            ext.post_converged(self)
+
         return self.results['energy'] * units['energy']
 
     def calculate_dipole(self):
@@ -363,9 +377,12 @@ class DFT:
         xc = self.pot_calc.xc
         assert not hasattr(xc.xc, 'setup_force_corrections')
 
+        domain_comm = self.density.comm
+
         # Force from projector functions (and basis set, hybrids):
         F_av = self.ibzwfs.forces(self.potential, self.scf_loop.hamiltonian,
                                   self.density.D_asii)
+        F_av *= 1.0 / domain_comm.size
 
         if xc.name == 'QNA':
             getattr(xc.xc, 'add_forces', lambda F_av: None)(F_av)  # QNA
@@ -395,7 +412,6 @@ class DFT:
 
         F_av = as_np(F_av)
 
-        domain_comm = Q_aL.layout.atomdist.comm
         domain_comm.sum(F_av)
 
         # Force from extensions (only from rank 0)
@@ -433,7 +449,7 @@ class DFT:
         if not np.isnan(vacuum_level):
             self.log(f'vacuum-level: {vacuum_level:.3f}  # V')
             try:
-                wf1, wf2 = self.workfunctions(_vacuum_level=vacuum_level)
+                wf1, wf2 = self.workfunctions()
             except NonsenseError:
                 pass
             else:
@@ -441,20 +457,21 @@ class DFT:
                     f'Workfunctions: {wf1:.3f}, {wf2:.3f} eV (top, bottom)')
         self.log.fd.flush()
 
-    def workfunctions(self,
-                      *, _vacuum_level=None) -> tuple[float, float]:
-        if _vacuum_level is None:
-            _vacuum_level = self.potential.get_vacuum_level()
-        if np.isnan(_vacuum_level):
-            raise NonsenseError('No vacuum')
+    def workfunctions(self) -> tuple[float, float]:
+        """Work functions (eV) at the top and bottom of the cell.
+
+        Needs a dipole correction; the vacuum levels come from the Poisson
+        solver (see PoissonSolver.vacuum_levels()).
+        """
         try:
-            correction = self.pot_calc.poisson_solver.dipole_layer_correction()
+            top, bottom = self.pot_calc.poisson_solver.vacuum_levels(
+                self.potential)
         except NotImplementedError:
             raise NonsenseError('No dipole layer')
-        correction *= Ha
-        fermi_level = self.ibzwfs.fermi_level * Ha
-        wf = _vacuum_level - fermi_level
-        return wf - correction, wf + correction
+        if np.isnan(top):
+            raise NonsenseError('No vacuum')
+        fermi_level = self.ibzwfs.fermi_level
+        return (top - fermi_level) * Ha, (bottom - fermi_level) * Ha
 
     def vacuum_level(self) -> float:
         return self.potential.get_vacuum_level()
@@ -494,7 +511,7 @@ class DFT:
             wfs = wfs.collect_bands(n1, n2)
             if wfs is not None:
                 basis = getattr(self.scf_loop.hamiltonian, 'basis', None)
-                grid = self.density.nt_sR.desc
+                grid = self.potential.vt_sR.desc
                 if collinear:
                     wfs = wfs.to_uniform_grid_wave_functions(grid, basis)
                     psit_nR = wfs.psit_nX
@@ -631,6 +648,8 @@ class DFT:
         scf_loop = builder.create_scf_loop()
         pot_calc = builder.create_potential_calculator()
         xcfunc_n = pot_calc.xc
+        scf_loop.update_density_and_potential = \
+            self.scf_loop.update_density_and_potential
 
         # checks compatibility
         if 'xc' in kwargs:
@@ -684,6 +703,9 @@ class DFT:
         builder = params.dft_component_builder(atoms, log=log,
                                                comm=self.comm)
 
+        if builder.distribute_density != self.pot_calc.distribute_density:
+            raise ReuseWaveFunctionsError
+
         kpt_kc = builder.ibz.kpt_kc
         old_kpt_kc = ibzwfs.ibz.kpt_kc
         if len(kpt_kc) != len(old_kpt_kc):
@@ -706,7 +728,7 @@ class DFT:
         # Not quite sure it is needed???
         # At the moment we skip it on GPU's because it doesn't
         # work!
-        if density.nt_sR.xp is np:
+        if density.nt_sR.xp is np and not builder.distribute_density:
             ibzwfs.kpt_band_comm.broadcast(density.nt_sR.data, 0)
 
         potential, energies, _ = pot_calc.calculate(density)
@@ -719,7 +741,7 @@ class DFT:
             return wfs.morph(
                 builder.wf_desc,
                 builder.relpos_ac,
-                builder.atomdist)
+                builder.wf_atomdist)
 
         ibzwfs = ibzwfs.create(
             ibz=builder.ibz,
@@ -757,10 +779,13 @@ class DFT:
             raise ValueError
         self._update_occupation_parameters()
         self.params.mode = Mode.from_param(mode)
+        self.params.parallel['distribute_density'] = \
+            self.pot_calc.distribute_density
         builder = self.params.dft_component_builder(
             self.atoms, log=self.log, comm=self.comm)
         self.scf_loop = builder.create_scf_loop()
         self.pot_calc = builder.create_potential_calculator()
+
         if builder.mode == 'pw':
             self.density.nct_aX = builder.get_pseudo_core_densities()
             self.density.tauct_aX = builder.get_pseudo_core_ked()
@@ -768,7 +793,8 @@ class DFT:
                                             builder.interpolation_desc)
             self.density.normalize(self.pot_calc.charge)
             if self.density.nt_sR.xp is np:
-                self.ibzwfs.kpt_band_comm.broadcast(self.density.nt_sR.data, 0)
+                self.pot_calc.domain_complementary_comm.broadcast(
+                    self.density.nt_sR.data, 0)
             self.potential, self.energies, _ = self.pot_calc.calculate(
                 self.density)
 

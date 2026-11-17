@@ -69,12 +69,6 @@ commands = {
          '-S', '--search', '-o', '--outfile', '--write'],
     'python':
         ['--dry-run', '-z', '--command', '-c', '--module', '-m'],
-    'run':
-        ['-p', '--parameters', '-t', '--tag', '--properties', '-f',
-         '--maximum-force', '--constrain-tags', '-s',
-         '--maximum-stress', '-E', '--equation-of-state',
-         '--eos-type', '-o', '--output', '--modify', '--after',
-         '--dry-run', '-w', '--write', '-W', '--write-all'],
     'sbatch':
         ['-0', '--test'],
     'symmetry':

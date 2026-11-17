@@ -27,6 +27,8 @@ from gpaw.new.symmetry import Symmetries, create_symmetries_object
 from gpaw.typing import ArrayND
 from gpaw.utilities import (check_atoms_too_close,
                             check_atoms_too_close_to_boundary)
+from gpaw.new.builder import DFTComponentsBuilder
+
 
 if TYPE_CHECKING:
     from gpaw.new.ase_interface import ASECalculator
@@ -72,10 +74,10 @@ class ExtensionInput(Parameter):
                 from gpaw.new.constraints import SpinDirectionConstraint
                 return SpinDirectionConstraint(**dct)
             if name == 'sjm':
-                from gpaw.new.sjm import SJM
+                from gpaw.extensions.electrochemistry import SJM
                 return SJM(**dct)
             if name == 'solvation':
-                from gpaw.new.solvation import Solvation
+                from gpaw.solvation import Solvation
                 return Solvation(**dct)
             raise ValueError(f'Unknown extension: {name}')
         return extension
@@ -83,6 +85,8 @@ class ExtensionInput(Parameter):
 
 class Mode(Parameter):
     qspiral = None
+    soc = False
+    _no_zora = False
 
     def __init__(self,
                  *,
@@ -144,6 +148,8 @@ class PW(Mode):
                  dedecut=None,
                  dtype: DTypeLike = 'double',
                  force_complex_dtype: bool = False,
+                 soc: bool = False,
+                 _no_zora: bool = False,
                  **kwargs):
         """PW-mode.
 
@@ -158,6 +164,8 @@ class PW(Mode):
         self.ecut = ecut
         self.qspiral = qspiral
         self.dedecut = dedecut
+        self.soc = bool(soc)
+        self._no_zora = bool(_no_zora)
         super().__init__(dtype=dtype,
                          force_complex_dtype=force_complex_dtype,
                          **kwargs)
@@ -165,6 +173,10 @@ class PW(Mode):
     def todict(self):
         dct = super().todict()
         dct |= self._not_none('ecut', 'qspiral', 'dedecut')
+        if self.soc:
+            dct['soc'] = True
+        if self._no_zora:
+            dct['_no_zora'] = True
         return dct
 
 
@@ -550,9 +562,13 @@ class MultiMixer(Mixer):
     cls = MltMixer
 
     def __init__(self,
-                 method: str = 'dif',
+                 method: str = 'mag-dens',
                  mixer_a: Mixer | dict | str = 'msr1',
-                 mixer_b: Mixer | dict | str = 'msr1'):
+                 mixer_b: Mixer | dict | str = {'name': 'msr1',
+                                                'weight': 2,
+                                                'nmaxold': 8,
+                                                'beta': 0.5,
+                                                'max_A': 1.0}):
         self.mixer_a = Mixer.from_param(mixer_a)
         self.mixer_b = Mixer.from_param(mixer_b)
         self.method = method
@@ -708,11 +724,13 @@ class MonkhorstPack(BZSampling):
                  size: Sequence[int] | None = None,
                  density: float | None = None,
                  gamma: bool | None = None,
-                 even: bool | None = None):
+                 even: bool | None = None,
+                 offset=None):
         self.size = size
         self.density = density
         self.gamma = gamma
         self.even = even
+        self.offset = offset
 
     def todict(self):
         dct = {}
@@ -724,11 +742,18 @@ class MonkhorstPack(BZSampling):
             dct['gamma'] = self.gamma
         if self.even is not None:
             dct['even'] = self.even
+        if self.offset is not None:
+            dct['offset'] = self.offset
         return dct
 
     def build(self, atoms):
         from gpaw.new.brillouin import MonkhorstPackKPoints
-        size, offset = kpts2sizeandoffsets(**self.todict(), atoms=atoms)
+        if self.offset is not None:
+            size = self.size
+            offset = self.offset
+        else:
+            kwargs = self.todict()
+            size, offset = kpts2sizeandoffsets(**kwargs, atoms=atoms)
         for n, periodic in zip(size, atoms.pbc):
             if not periodic and n != 1:
                 raise ValueError('K-points can only be used with PBCs!')
@@ -779,7 +804,9 @@ class XC(Parameter):
 KptsType = Union[Sequence[int], dict, Sequence[Sequence[float]]]
 
 PARALLEL_KEYS = {
-    'kpt', 'domain', 'band', 'order', 'stridebands', 'augment_grids',
+    'kpt', 'domain', 'band',
+    'distribute_density',
+    'order', 'stridebands', 'augment_grids',
     'sl_auto', 'sl_default', 'sl_diagonalize', 'sl_inverse_cholesky',
     'sl_lcao', 'sl_lrtddft', 'use_elpa', 'elpasolver', 'buffer_size', 'gpu'}
 
@@ -809,7 +836,7 @@ class Parameters:
         poissonsolver: dict | PoissonSolver | None = None,
         random: bool | None = None,
         setups: str | dict | None = None,
-        soc: bool | None = None,
+        soc: bool | None = None,  # deprecated
         spinpol: bool | None = None,
         symmetry: str | dict | Symmetry | None = None,
         xc: str | dict | XC | None = None,
@@ -887,7 +914,7 @@ class Parameters:
         setups:
             ...
         soc:
-            Enable spin-orbit coupling.
+            Enable spin-orbit coupling (deprecated).
         spinpol:
             Force spin-polarized calculation.
         symmetry:
@@ -931,7 +958,18 @@ class Parameters:
         setups = setups or 'paw'
         self.setups = ({'default': setups} if isinstance(setups, str)
                        else setups)
-        self.soc = soc or False
+        if soc is not None:
+            warnings.warn(
+                'I will do a calculation equivalent to '
+                f'mode=PW(..., soc={soc}, _no_zora=True).  Please use '
+                'this new syntax in the future.  Most likely, you will '
+                f'want to use mode=PW(..., soc={soc}) in order to include '
+                'the zeroth-order regular approximation (ZORA) correction.',
+                category=DeprecationWarning)
+            assert not self.mode.soc
+            self.mode.soc = soc
+            self.mode._no_zora = True
+            self._non_defaults.remove('soc')
         self.spinpol = spinpol or False
         self.symmetry = Symmetry.from_param(symmetry or 'on')
         self.xc = XC.from_param(xc or 'LDA')
@@ -973,7 +1011,11 @@ class Parameters:
                 value = value[None]
         return value
 
-    def dft_component_builder(self, atoms, *, comm=None, log=None):
+    def dft_component_builder(self,
+                              atoms,
+                              *,
+                              comm=None,
+                              log=None) -> DFTComponentsBuilder:
         return self.mode.dft_components_builder(
             atoms, self, comm=comm, log=log)
 
@@ -998,14 +1040,13 @@ class Parameters:
         scf_loop = builder.create_scf_loop()
 
         pot_calc = builder.create_potential_calculator()
-
         density = builder.density_from_superposition(basis_set)
         if len(atoms) == 0:
             density.nt_sR.data[:] = 1.0
         density.normalize(pot_calc.charge)
 
         potential, energies, _ = pot_calc.calculate_without_orbitals(
-            density, kpt_band_comm=builder.communicators['D'])
+            density)
         ibzwfs = builder.create_ibz_wave_functions(
             basis_set, potential)
 
@@ -1112,7 +1153,7 @@ def GPAW(
     poissonsolver: dict | PoissonSolver | None = None,
     random: bool | None = None,
     setups: str | dict | None = None,
-    soc: bool | None = None,
+    soc: bool | None = None,  # deprecated
     spinpol: bool | None = None,
     symmetry: str | dict | Symmetry | None = None,
     xc: str | dict | XC | None = None,

@@ -1,310 +1,309 @@
-import warnings
+"""Poisson solvers for implicit solvation (a position-dependent dielectric).
+
+For a dipole-corrected version, see Solvation(dipolelayer=...)
+and GaussianDerivativeDipole in gpaw.solvation.
+
+In fd mode, new GPAW uses the legacy-style WeightedFDPoissonSolver
+from gpaw.old.solvation.poisson through its build() method.
+"""
+from math import pi
+from typing import Any
 
 import numpy as np
-from scipy.special import erf
+from ase.units import Ha
 
 from gpaw import PoissonConvergenceError
-from gpaw.fd_operators import Gradient, Laplace
-from gpaw.poisson import BasePoissonSolver, FDPoissonSolver, PoissonSolver
-from gpaw.utilities.gauss import Gaussian
-from gpaw.utilities.timing import NullTimer
-from gpaw.wfd_operators import WeightedFDOperator
+from gpaw.core import PWArray, PWDesc, UGDesc
+from gpaw.new.poisson import PoissonSolver
+from gpaw.new.pw.poisson import PWPoissonSolver
+from gpaw.old.solvation.poisson import WeightedFDPoissonSolver
+from gpaw.solvation._cg_fft import DistributedBackend, SerialBackend
+from gpaw.solvation.dielectric import Dielectric
 
 
-class SolvationPoissonSolver(FDPoissonSolver):
-    """Base class for Poisson solvers with spatially varying dielectric.
+def SolvationPoissonSolver(pw, grid, dielectric, **kwargs) -> PoissonSolver:
+    """Poisson solver for continuum solvent systems. Returns the PW or FD
+    version as appropriate; kwargs are passed on to it."""
+    if isinstance(pw, PWDesc):
+        return PWSolvationPoissonSolver(pw, grid, dielectric, **kwargs)
+    else:
+        solver = WeightedFDPoissonSolver(**kwargs)
+        solver.set_dielectric(dielectric)
+        return solver.build(grid, np)
 
-    The Poisson equation
-    div(epsilon(r) grad phi(r)) = -4 pi rho(r)
-    is solved.
+
+class PWSolvationPoissonSolver(PWPoissonSolver):
+    """Poisson solver using conjugate gradient method in reciprocal space.
     """
 
-    def __init__(self, nn=3, relax='J', eps=2e-10, maxiter=1000,
-                 remove_moment=None, use_charge_center=False):
-        if remove_moment is not None:
-            raise NotImplementedError(
-                'Removing arbitrary multipole moments '
-                'is not implemented for SolvationPoissonSolver!')
-        if nn == 'M':
-            raise NotImplementedError(
-                'Mehrstellen stencil is not implemented '
-                'for SolvationPoissonSolver!')
-        super().__init__(nn, relax, eps, maxiter, remove_moment,
-                         use_charge_center=use_charge_center)
+    def __init__(self,
+                 pw: PWDesc,
+                 grid: UGDesc,
+                 dielectric: Dielectric,
+                 rtol: float = 1e-4,
+                 energytol: float = 1e-7,
+                 reduction: float = 0.1,
+                 maxiter: int = 500,
+                 distributed: bool = True):
+        """Initialize the conjugate gradient Poisson solver.
 
-    def set_dielectric(self, dielectric):
-        """Set the dielectric.
-
-        Arguments:
-        dielectric -- A Dielectric instance.
+        Parameters
+        ----------
+        pw : PWDesc
+            Plane wave descriptor
+        grid : UGDesc
+            Real-space grid on which the dielectric is defined.
+        dielectric : Dielectric
+            Dielectric object; eps is read from dielectric.eps_gradeps[0]
+            whenever dielectric.eps_version has changed since the last
+            solve.
+        rtol : float
+            Relative convergence threshold for the conjugate gradient
+            algorithm, on the residual norm |r|/|b|.
+        energytol : float
+            Tolerance on a rigorous upper bound of the error in the
+            electrostatic energy, eV.
+        reduction : float
+            Required reduction of the preconditioned residual norm
+            sqrt(<r|M^-1 r>) from its starting value. On warm starts,
+            rtol and energytol can already hold from the previous
+            solution. Requiring a reduction makes the remaining error
+            proportional to the change in density, so it vanishes as the
+            SCF converges.
+        maxiter : int
+            Maximum number of iterations for the conjugate gradient
+            algorithm before raising PoissonConvergenceError.
+        distributed : bool
+            Run the conjugate gradient on all ranks of pw.comm, with a
+            parallel FFT, instead of only rank 0. This is done only when
+            pw.comm has more than one rank and it is possible.
         """
+        super().__init__(pw=pw, charge=0.)
         self.dielectric = dielectric
+        self.grid = grid
+        self.pw0 = pw.new(comm=None)  # serial copy
+        self.grid0 = grid.new(comm=None)  # serial copy
 
-    def load_gauss(self, center=None):
-        """Load compensating charge distribution for charged systems.
-
-        See Appendix B of
-        A. Held and M. Walter, J. Chem. Phys. 141, 174108 (2014).
-        """
-        # XXX Check if update is needed (dielectric changed)?
-        epsr, dx_epsr, dy_epsr, dz_epsr = self.dielectric.eps_gradeps
-        gauss = Gaussian(self.gd, center=center)
-        rho_g = gauss.get_gauss(0)
-        phi_g = gauss.get_gauss_pot(0)
-        x, y, z = gauss.xyz
-        fac = 2. * np.sqrt(gauss.a) * np.exp(-gauss.a * gauss.r2)
-        fac /= np.sqrt(np.pi) * gauss.r2
-        fac -= erf(np.sqrt(gauss.a) * gauss.r) / (gauss.r2 * gauss.r)
-        fac *= 2.0 * 1.7724538509055159
-        dx_phi_g = fac * x
-        dy_phi_g = fac * y
-        dz_phi_g = fac * z
-        sp = dx_phi_g * dx_epsr + dy_phi_g * dy_epsr + dz_phi_g * dz_epsr
-        rho = epsr * rho_g - 1. / (4. * np.pi) * sp
-        invnorm = np.sqrt(4. * np.pi) / self.gd.integrate(rho)
-        self.phi_gauss = phi_g * invnorm
-        self.rho_gauss = rho * invnorm
-
-
-class WeightedFDPoissonSolver(SolvationPoissonSolver):
-    """Weighted finite difference Poisson solver with dielectric.
-
-    Following V. M. Sanchez, M. Sued and D. A. Scherlis,
-    J. Chem. Phys. 131, 174108 (2009).
-    """
-
-    def create_laplace(self, gd, scale=1.0, n=1, dtype=float):
-        operators = [Laplace(gd, scale, n, dtype)]
-        operators += [Gradient(gd, j, scale, n, dtype) for j in (0, 1, 2)]
-        return WeightedFDOperator(operators)
-
-    def solve(self, phi, rho, charge=None,
-              maxcharge=1e-6,
-              zero_initial_phi=False, timer=None):
-        self._init()
-        if self.gd.pbc_c.all():
-            actual_charge = self.gd.integrate(rho)
-            if abs(actual_charge) > maxcharge:
-                raise NotImplementedError(
-                    'charged periodic systems are not implemented')
-        self.restrict_op_weights()
-        ret = FDPoissonSolver.solve(self, phi, rho, charge, maxcharge,
-                                    zero_initial_phi)
-        return ret
-
-    def restrict_op_weights(self):
-        """Restric operator weights to coarse grids."""
-        self._init()
-        weights = [self.dielectric.eps_gradeps] + self.op_coarse_weights
-        for i, res in enumerate(self.restrictors):
-            for j in range(4):
-                res.apply(weights[i][j], weights[i + 1][j])
-        self.step = 0.66666666 / self.operators[0].get_diagonal_element()
-
-    def get_description(self):
-        description = SolvationPoissonSolver.get_description(self)
-        return description.replace(
-            'solver with',
-            'weighted FD solver with dielectric and')
-
-    def _init(self):
-        if self._initialized:
-            return
-        self.operators[0].set_weights(self.dielectric.eps_gradeps)
-        self.op_coarse_weights = []
-        for operator in self.operators[1:]:
-            weights = [gd.empty() for gd in (operator.gd, ) * 4]
-            self.op_coarse_weights.append(weights)
-            operator.set_weights(weights)
-        return SolvationPoissonSolver._init(self)
-
-
-class PolarizationPoissonSolver(BasePoissonSolver):
-    """Poisson solver with dielectric.
-
-    Calculates the polarization charges first using only the
-    vacuum poisson equation, then solves the vacuum equation
-    with polarization charges.
-    """
-
-    def __init__(self, nn=3, relax='J', eps: float = 2e-10,
-                 maxiter: int = 1000,
-                 remove_moment=None, use_charge_center=False,
-                 gas_phase_poisson='fast', eta: float = 0.6):
-        """
-        eta: mixing weight for the polarization charge
-        """
-        self.nn = nn
-        self.eps = eps
+        self.rtol = rtol
+        self.energytol = energytol
         self.maxiter = maxiter
-        self.phi_tilde = None
-        self.eta = eta
+        self.reduction = reduction
 
-        self.gas_phase_poisson = PoissonSolver(
-            name=gas_phase_poisson, nn=nn,
-            remove_moment=remove_moment,
-            use_charge_center=use_charge_center)
+        self._warm_cache: np.ndarray | None = None  # for CG initial guesses
+        self.eps0_R: Any = None  # for avoiding re-gathering identical arrays
+        self.eps_version: int | None = None  # for avoiding array comparisons
+        self.rhot0_g: PWArray | None = None  # read by dipole-layer's check
 
-    def set_dielectric(self, dielectric):
-        """Set the dielectric.
+        # self._backend contains either the serial or parallel implementation.
+        backend: SerialBackend | DistributedBackend | None = None
+        if distributed and self.pw.comm.size > 1:
+            try:
+                backend = DistributedBackend(self.pw0, self.grid.size_c,
+                                             self.pw.comm)
+            except NotImplementedError:  # too many ranks, or Nyquist plane
+                pass
+        if backend is None:
+            backend = SerialBackend(self.pw0, self.grid0, self.pw.comm)
+        self._backend = backend
 
-        Arguments:
-        dielectric -- A Dielectric instance.
-        """
-        self.dielectric = dielectric
+    @property
+    def distributed(self) -> bool:
+        """Whether the CG runs on all ranks (else on rank 0 alone)."""
+        return self._backend.distributed
 
-    def get_description(self):
-        return ('PolarizationPoissonSolver based on '
-                + self.gas_phase_poisson.get_description())
-
-    def set_grid_descriptor(self, gd):
-        self.gd = gd
-        self.gas_phase_poisson.set_grid_descriptor(gd)
-
-    def solve(self, phi, rho, charge=None,
-              maxcharge=1e-6,
-              zero_initial_phi=False, timer=NullTimer()):
-        """Solve according to algorithm 1 from
-        http://dx.doi.org/10.1063/1.4939125
-        """
-        # get initial meaningful phi -> only do this if necessary
-        if zero_initial_phi:
-            niter = self.gas_phase_poisson.solve(
-                phi, rho, charge=None, maxcharge=maxcharge,
-                zero_initial_phi=zero_initial_phi, timer=timer)
+    def __str__(self) -> str:
+        txt = ('Conjugate gradient Poisson solver:\n'
+               f'  ecut: {self.pw.ecut * Ha}  # eV\n'
+               f'  rtol: {self.rtol}\n'
+               f'  energytol: {self.energytol}  # eV\n'
+               f'  reduction: {self.reduction}\n'
+               f'  maxiter: {self.maxiter}\n')
+        if self.distributed:
+            txt += ('  distributed: parallel FFT over '
+                    f'{self.pw.comm.size} ranks\n')
         else:
-            niter = 0
+            txt += '  distributed: no (serial on rank 0)\n'
+        return txt
 
-        phi_old = phi.copy()
-        epsr, _, _, _ = self.dielectric.eps_gradeps
-        rho_pol = self.polarization_charge(phi)
-        while niter < self.maxiter:
-            rho_mod = rho / epsr + rho_pol
-            niter += self.gas_phase_poisson.solve(
-                phi, rho_mod, charge=None, maxcharge=maxcharge,
-                zero_initial_phi=zero_initial_phi, timer=timer)
-            residual = phi - phi_old
-            error = self.gd.comm.sum_scalar(
-                np.dot(residual.ravel(), residual.ravel())) * self.gd.dv
-            if error < self.eps:
-                return niter
-            rho_pol = ((1 - self.eta) * rho_pol +
-                       self.eta * self.polarization_charge(phi))
-            phi_old = phi.copy()
+    def solve(self,
+              vHt_g: PWArray,
+              rhot_g: PWArray,
+              x0_g: PWArray | None = None) -> float:
+        """Solve the Poisson equation, placing the result in vHt_g.
 
-        raise PoissonConvergenceError(
-            'PolarizationPoisson solver did not converge in '
-            + f'{niter} iterations!')
-
-    def polarization_charge(self, phi):
-        epsr, dx_epsr, dy_epsr, dz_epsr = self.dielectric.eps_gradeps
-        dx_phi = self.gd.empty()
-        dy_phi = self.gd.empty()
-        dz_phi = self.gd.empty()
-        Gradient(self.gd, 0, 1.0, self.nn).apply(phi, dx_phi)
-        Gradient(self.gd, 1, 1.0, self.nn).apply(phi, dy_phi)
-        Gradient(self.gd, 2, 1.0, self.nn).apply(phi, dz_phi)
-
-        scalar_product = (
-            dx_epsr * dx_phi +
-            dy_epsr * dy_phi +
-            dz_epsr * dz_phi)
-
-        return scalar_product / (4. * np.pi) / epsr
-
-    def estimate_memory(self, mem):
-        # XXX estimate your own contribution
-        return self.gas_phase_poisson.estimate_memory(mem)
-
-    def todict(self):
-        my_dict = self.gas_phase_poisson.todict()
-        my_dict['name'] = f"polarization-{my_dict['name']}"
-        return my_dict
-
-
-class ADM12PoissonSolver(SolvationPoissonSolver):
-    """Poisson solver with dielectric.
-
-    Following O. Andreussi, I. Dabo, and N. Marzari,
-    J. Chem. Phys. 136, 064102 (2012).
-
-    Warning: Not intended for production use, as it is not tested
-             thouroughly!
-
-    XXX TODO : * Correction for charged systems???
-               * Check: Can the polarization charge introduce a monopole?
-               * Convergence problems depending on eta. Apparently this
-                 method works best with FFT as in the original Paper.
-               * Optimize numerics.
-    """
-
-    def __init__(self, nn=3, relax='J', eps=2e-10, maxiter=1000,
-                 remove_moment=None, eta=.6, use_charge_center=False):
-        """Constructor for ADM12PoissonSolver.
-
-        Additional arguments not present in SolvationPoissonSolver:
-        eta -- linear mixing parameter
+        By default (when x0_g is None), the conjugate gradient warm-starts
+        from the previous solution. For an unrelated solve (namely the dipole-
+        layer), supply x0_g as the initial guess of the potential, which
+        ignores the local warm cache.
         """
-        adm12_warning = UserWarning(
-            'ADM12PoissonSolver is not tested thoroughly'
-            ' and therefore not recommended for production code!')
-        warnings.warn(adm12_warning)
-        self.eta = eta
-        SolvationPoissonSolver.__init__(
-            self, nn, relax, eps, maxiter, remove_moment,
-            use_charge_center=use_charge_center)
+        return self._solve(vHt_g, rhot_g, x0_g)
 
-    def set_grid_descriptor(self, gd):
-        super().set_grid_descriptor(gd)
-        self.gradx = Gradient(gd, 0, 1.0, self.nn)
-        self.grady = Gradient(gd, 1, 1.0, self.nn)
-        self.gradz = Gradient(gd, 2, 1.0, self.nn)
+    def _solve(self,
+               vHt_g,
+               rhot_g,
+               x0_g=None) -> float:
+        warmstart = (x0_g is None)
+        rhot0_g = rhot_g.gather()
+        self._update_eps()
+        backend = self._backend
 
-    def get_description(self):
-        if len(self.operators) == 0:
-            return 'uninitialized ADM12PoissonSolver'
+        # The CG's right-hand side, b.
+        b = backend.scatter(4 * pi * rhot0_g.data if self.pw.comm.rank == 0
+                            else None)
+        backend.zero_average(b)  # neutralizing background
+        x0: np.ndarray | None
+        if warmstart:
+            self.rhot0_g = rhot0_g  # updated for dipole-layer region check
+            x0 = self._warm_cache
         else:
-            description = SolvationPoissonSolver.get_description(self)
-            return description.replace(
-                'solver with',
-                'ADM12 solver with dielectric and')
+            x00_g = x0_g.gather()  # None except on rank 0
+            x0 = backend.scatter(None if x00_g is None else x00_g.data)
 
-    def _init(self):
-        if self._initialized:
+        x: np.ndarray | None = None
+        result = None  # will hold convergence information
+        if backend.rank_runs_cg:
+            x, result = self._pcg(b, x0)
+            if warmstart:
+                self._warm_cache = x.copy()
+        result = backend.share(result)
+        if not result['converged']:
+            resid_ratio = result['resid_ratio']
+            energy_err = result['energy_err']
+            unmet = []
+            if resid_ratio > self.rtol:
+                unmet.append(f'|r|/|b| = {resid_ratio:.3e} > rtol = '
+                             f'{self.rtol:.3e}')
+            if energy_err > self.energytol:
+                unmet.append(f'energy error bound = {energy_err:.3e} eV > '
+                             f'energytol = {self.energytol:.3e} eV')
+            if result['reduction'] > self.reduction:
+                unmet.append(f'residual reduction = '
+                             f'{result["reduction"]:.3e} > reduction = '
+                             f'{self.reduction:.3e}')
+            raise PoissonConvergenceError(
+                f'Conjugate gradient did not converge in '
+                f'{self.maxiter} iterations: ' + '; '.join(unmet))
+
+        vHt_g.scatter_from(backend.gather(x))  # via rank 0, in GPAW's layout
+        # Variational energy: second order in the CG error (see ecorr in _pcg).
+        epot = 0.5 * vHt_g.integrate(rhot_g) + result['ecorr']
+        return epot
+
+    def _update_eps(self) -> None:
+        """Gather eps to rank 0 as self.eps0_R, unless the dielectric's
+        eps_version shows that it is unchanged since the last gather."""
+        if self.dielectric.eps_version == self.eps_version:
             return
-        self.rho_iter = self.gd.zeros()
-        self.d_phi = self.gd.empty()
-        return SolvationPoissonSolver._init(self)
+        eps_R = self.grid.from_data(self.dielectric.eps_gradeps[0])
+        self.eps0_R = eps_R.gather()
+        self._backend.set_eps(
+            None if self.eps0_R is None else self.eps0_R.data)
+        self.eps_version = self.dielectric.eps_version
 
-    def solve(self, phi, rho, charge=None,
-              maxcharge=1e-6,
-              zero_initial_phi=False, timer=None):
-        self._init()
-        if self.gd.pbc_c.all():
-            actual_charge = self.gd.integrate(rho)
-            if abs(actual_charge) > maxcharge:
-                raise NotImplementedError(
-                    'charged periodic systems are not implemented')
-        return FDPoissonSolver.solve(
-            self, phi, rho, charge, maxcharge, zero_initial_phi,
-            timer=timer)
+    def _pcg(self, b_G, x0=None):
+        """Preconditioned conjugate gradient in reciprocal space.
 
-    def solve_neutral(self, phi, rho, timer=None):
-        self._init()
-        self.rho = rho
-        return super().solve_neutral(phi, rho)
+        Uses the backend's inner product (equal to PWArray.integrate). The
+        generalized Poisson operator is self-adjoint and positive definite,
+        consistent with conjugate gradient's requirements.
 
-    def iterate2(self, step, level=0):
-        self._init()
-        if level == 0:
-            epsr, dx_epsr, dy_epsr, dz_epsr = self.dielectric.eps_gradeps
-            self.gradx.apply(self.phis[0], self.d_phi)
-            sp = dx_epsr * self.d_phi
-            self.grady.apply(self.phis[0], self.d_phi)
-            sp += dy_epsr * self.d_phi
-            self.gradz.apply(self.phis[0], self.d_phi)
-            sp += dz_epsr * self.d_phi
-            self.rho_iter = self.eta / (4. * np.pi) * sp + \
-                (1. - self.eta) * self.rho_iter
-            self.rhos[0][:] = (self.rho_iter + self.rho) / epsr
-        return super().iterate2(step, level)
+        Parameters
+        ----------
+        b_G : ndarray
+            Right-hand side coefficients.
+        x0 : ndarray, optional
+            Initial guess (warm start). None means start from zero.
+
+        Notes
+        -----
+        Converges when |r|/|b| <= rtol, an upper bound on the energy error
+        is <= energytol, and the preconditioned residual has dropped by the
+        factor reduction since the start of the solve.
+
+        Returns
+        -------
+        x_G, result : ndarray, dict
+            result has 'converged', 'niter' and, if converged, 'ecorr'
+            (<r|x>/8pi, Ha); if not, the diagnostics 'resid_ratio',
+            'energy_err' (eV) and 'reduction' for the error message.
+        """
+        backend = self._backend
+        operator = backend.operator
+        inner_product = backend.inner
+        Minv_g = backend.Minv  # pre-conditioner
+
+        def norm(a_G):
+            return np.sqrt(inner_product(a_G, a_G))
+
+        def precondition(r_G):
+            """Pre-conditioned residual z and rz = <r|z>."""
+            z_G = Minv_g * r_G
+            return z_G, inner_product(r_G, z_G)
+
+        def is_converged(r_G, rz):
+            """Checks residual, energy-error bound and reduction."""
+            if rz > self.reduction**2 * rz0:  # sqrt(rz / rz0) <= reduction
+                return False
+            if norm(r_G) > threshold:  # |r|/|b| <= rtol
+                return False
+            # Energy error <r|A^-1 r>/8pi <= rz/8pi, as eps >= 1 gives A >= M.
+            return rz / (8 * pi) * Ha <= self.energytol
+
+        def ecorr(r_G, x_G):
+            """Turns <b|x>/8pi into the variational energy, whose error is
+            second order in r."""
+            return inner_product(r_G, x_G) / (8 * pi)
+
+        threshold = self.rtol * norm(b_G)
+
+        if x0 is None:
+            x_G = np.zeros_like(b_G)
+            r_G = b_G.copy()
+        else:
+            x_G = np.array(x0, copy=True)
+            r_G = b_G - operator(x_G)
+
+        # The main PCG loop.
+        niter = 0
+        z_G, rz = precondition(r_G)
+        rz0 = rz
+        converged = is_converged(r_G, rz)
+        p_G = z_G
+        while not converged and niter < self.maxiter:
+            niter += 1
+            Ap_G = operator(p_G)
+            alpha = rz / inner_product(p_G, Ap_G)  # step size
+            x_G = x_G + alpha * p_G  # potential
+            r_G = r_G - alpha * Ap_G  # residual
+            z_G, rz_new = precondition(r_G)
+            if is_converged(r_G, rz_new):
+                # r_G can have some drift in it; calculate fresh to be sure.
+                r_G = b_G - operator(x_G)  # residual
+                z_G, rz_new = precondition(r_G)
+                converged = is_converged(r_G, rz_new)
+            beta = rz_new / rz  # blending coefficient
+            p_G = z_G + beta * p_G  # search direction
+            rz = rz_new
+
+        backend.zero_average(x_G)  # the average potential is arbitrary
+
+        if not converged:
+            # Only the CG-updated residual was checked. Check with the true
+            # residual before failing.
+            r_G = b_G - operator(x_G)
+            z_G, rz = precondition(r_G)
+            converged = is_converged(r_G, rz)
+
+        if converged:
+            return x_G, {'converged': True, 'niter': niter,
+                         'ecorr': ecorr(r_G, x_G)}
+
+        # Give failure diagnostics.
+        bn = norm(b_G)
+        rn = norm(r_G)
+        resid_ratio = rn / bn if bn else rn
+        energy_err = rz / (8 * pi) * Ha
+        reduction = np.sqrt(rz / rz0) if rz0 else 0.0
+        return x_G, {'converged': False, 'niter': niter,
+                     'resid_ratio': resid_ratio, 'energy_err': energy_err,
+                     'reduction': reduction}

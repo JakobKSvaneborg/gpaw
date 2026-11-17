@@ -1,12 +1,20 @@
 #include "python_utils.h"
 #include "gpu_python.h"
 
-#include "gpu/cpp/pyarray_utils.hpp"
-#include "gpu/cpp/pybind_cupy_type_caster.hpp"
+#include "pyarray_utils.hpp"
+#include "device_arrays/pybind_cupy_type_caster.hpp"
 
 #ifdef GPAW_WITH_MAGMA
     #include "gpu/cpp/magma/magma_python.h"
 #endif
+
+#include "gpu/splines/spline_gpu_tests_python.hpp"
+
+#include <stdexcept>
+#include <cstdint>
+#include <cstddef>
+#include <string>
+
 
 namespace py = pybind11;
 
@@ -25,7 +33,7 @@ static void test_array_metadata(py::handle cupy_array, const PyDeviceArray& same
     py::object dtype_obj = cupy_array.attr("dtype");
     py::object num_obj = dtype_obj.attr("num");
     py::dtype dtype(num_obj.cast<int>());
-    if (dtype != same_array.dtype)
+    if (!dtype.is(same_array.dtype))
     {
         throw std::runtime_error("dtype does not match");
     }
@@ -39,7 +47,7 @@ static void test_array_metadata(py::handle cupy_array, const PyDeviceArray& same
 
     // Get data pointer
     const std::uintptr_t data = cupy_array.attr("data").attr("ptr").cast<std::uintptr_t>();
-    if (data != reinterpret_cast<uintptr_t>(same_array.data))
+    if (data != reinterpret_cast<uintptr_t>(same_array.data_ptr))
     {
         throw std::runtime_error("data pointer does not match");
     }
@@ -105,6 +113,8 @@ bool bind_gpu_submodule(PyObject* module)
         py::arg("array"), py::arg("same_array"),
         R"(Tests that the array type caster correctly copies metadata from cupy ndarray. Use by passing the same array as both inputs. Raises RuntimeError on failure.)"
     );
+
+    gpaw::bind_gpu_spline_tests(submodule);
 
     bool submodules_ok = true;
 #ifdef GPAW_WITH_MAGMA

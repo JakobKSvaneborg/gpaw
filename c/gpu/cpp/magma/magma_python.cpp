@@ -2,11 +2,15 @@
 #include "magma_python.h"
 #include "magma_gpaw.hpp"
 #include "magma_solvers.hpp"
-#include "gpu/cpp/pyarray_utils.hpp"
-#include "gpu/cpp/pybind_cupy_type_caster.hpp"
+#include "pyarray_utils.hpp"
+#include "device_arrays/pybind_cupy_type_caster.hpp"
 #include "gpaw_utils.h"
 
-#include <cassert>
+#include <string>
+#include <stdexcept>
+#include <cstdint>
+#include <complex>
+#include <cstdio>
 
 namespace py = pybind11;
 
@@ -216,29 +220,29 @@ static void eigh_magma_cupy(
         case py::dtype::num_of<float>():
             status = magma_symmetric_solver_gpu<float>(
                 solver_context,
-                static_cast<float*>(inout_matrix.data),
-                static_cast<float*>(inout_eigvals.data)
+                static_cast<float*>(inout_matrix.data_ptr),
+                static_cast<float*>(inout_eigvals.data_ptr)
             );
             break;
         case py::dtype::num_of<double>():
             status = magma_symmetric_solver_gpu<double>(
                 solver_context,
-                static_cast<double*>(inout_matrix.data),
-                static_cast<double*>(inout_eigvals.data)
+                static_cast<double*>(inout_matrix.data_ptr),
+                static_cast<double*>(inout_eigvals.data_ptr)
             );
             break;
         case py::dtype::num_of<std::complex<float>>():
             status = magma_hermitian_solver_gpu<float>(
                 solver_context,
-                static_cast<magmaComplex<float>*>(inout_matrix.data),
-                static_cast<float*>(inout_eigvals.data)
+                static_cast<magmaComplex<float>*>(inout_matrix.data_ptr),
+                static_cast<float*>(inout_eigvals.data_ptr)
             );
             break;
         case py::dtype::num_of<std::complex<double>>():
             status = magma_hermitian_solver_gpu<double>(
                 solver_context,
-                static_cast<magmaComplex<double>*>(inout_matrix.data),
-                static_cast<double*>(inout_eigvals.data)
+                static_cast<magmaComplex<double>*>(inout_matrix.data_ptr),
+                static_cast<double*>(inout_eigvals.data_ptr)
             );
             break;
     default:
@@ -280,7 +284,7 @@ static void finalize_magma_internals()
 
 bool bind_magma_submodule(pybind11::module_ gpu_module)
 {
-    if (!gpu_module || gpu_module == Py_None)
+    if (!gpu_module || gpu_module.is_none())
     {
         return false;
     }

@@ -6,7 +6,6 @@ from ase.units import Bohr, Ha
 from gpaw.core import PWArray, UGArray, UGDesc
 from gpaw.core.arrays import XArray
 from gpaw.core.atom_arrays import AtomArrays, AtomDistribution
-from gpaw.core.domain import Domain as XDesc
 from gpaw.mpi import MPIComm, broadcast_float
 from gpaw.new import zips
 
@@ -18,6 +17,7 @@ class Potential:
                  dedtaut_sR: UGArray | None,
                  vHt_x: XArray | None = None,
                  e_stress: float = np.nan):
+        assert vt_sR.desc.comm.size == dH_asii.layout.atomdist.comm.size
         self.vt_sR = vt_sR
         self.dH_asii = dH_asii
         self.dedtaut_sR = dedtaut_sR
@@ -74,7 +74,6 @@ class Potential:
 
     def redist(self,
                grid: UGDesc,
-               desc: XDesc,
                atomdist: AtomDistribution,
                comm1: MPIComm,
                comm2: MPIComm) -> Potential:
@@ -83,16 +82,16 @@ class Potential:
             self.dH_asii.redist(atomdist, comm1, comm2),
             None if self.dedtaut_sR is None else self.dedtaut_sR.redist(
                 grid, comm1, comm2),
-            None if self.vHt_x is None else self.vHt_x.redist(
-                desc, comm1, comm2))
+            self.vHt_x,
+            self.e_stress)
 
     def gather(self):
         dH_asp = self.dH_asii.to_cpu().to_lower_triangle().gather()
         vt_sR = self.vt_sR.to_xp(np).gather()
         dedtaut_sR = None
-        vHt_x = None
         if self.dedtaut_sR is not None:
             dedtaut_sR = self.dedtaut_sR.to_xp(np).gather()
+        vHt_x = None
         if self.vHt_x is not None:
             vHt_x = self.vHt_x.to_xp(np).gather()
         return dH_asp, vt_sR, dedtaut_sR, vHt_x
@@ -107,7 +106,7 @@ class Potential:
         writer.write(
             potential=converted_potential,
             atomic_hamiltonian_matrices=dH_asp.data * Ha)
-        if self.vHt_x is not None:
+        if vHt_x is not None:
             vHt_x_data = flags.to_storage_dtype(vHt_x.data * Ha)
             writer.write(electrostatic_potential=vHt_x_data)
         if self.dedtaut_sR is not None:
@@ -142,4 +141,4 @@ class Potential:
 
             vacuum_level /= (3 - grid.pbc_c.sum())
 
-        return broadcast_float(vacuum_level, grid.comm) * Ha
+        return broadcast_float(vacuum_level, self.vHt_x.desc.comm) * Ha

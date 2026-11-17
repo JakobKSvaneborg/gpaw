@@ -10,29 +10,133 @@ Git master branch
 
 :git:`master <>`.
 
+* Fixed crashes when using functionals from a GPU-aware Libxc installation.
+
+* Minimum version requirements: Python 3.11, ASE 3.29.0.
+
+* **Breaking change**:
+  The deprecated ``gpaw -P N python SCRIPT`` syntax has been removed.
+  Use the new syntax ``mpiexec -n N gpaw python SCRIPT``
+  or a similar command to run
+  parallel computations, as documented :ref:`in GPAW 26.7.0 <mpichanges>`.
+
+* **Wrong forces for ``xc='EXX'`` calculations**.  Fixed in
+  :mr:`3552`/:issue:`1652`.
+
+* **Wrong forces for spin-polarized hybrid-functional calculations**
+  (EXX, HSE06, PBE0, ...).  Fixed in :mr:`3589`.
+
+* GPAW compiled extension now requires a C++17 compliant compiler. Support for
+  C99 compilation was dropped in the previous release.
+
+    * If you encounter issues during compilation or linking or while loading
+      the ``_gpaw`` extension, please ensure your ``siteconfig.py`` is
+      configured to use a C++ compiler instead of a C compiler. Eg. ``mpic++``
+      instead of ``mpicc``.
+
+* GPAW GPU-extension now requires a CUDA device with compute capability 7.0 or
+  newer for Nvidia GPUs, and ROCm version 5.0 or newer for AMD GPUs.
+
 * The default value for density convergence has been changed from
   ``1.0e-4`` to ``1.0e-6`` (see :ref:`manual_convergence`).
   This will lead to a few more steps in the SCF loop, but also more
   accurate forces, stress tensors and magnetic moments.
 
+* Improved MGGA initialization (see :mr:`3451`).
+
 * GPAW will now default to using mpi4py for MPI handling, when
   available. The cgpaw wrappers are used as a fallback.
 
-* Implicit solvation calculations are now supported in plane-wave mode, using
-  an updated conjugate-gradient Poisson solver. Add the solvation model
-  through the ``extensions`` keyword; e.g.,
-  ``GPAW(..., extensions=[Solvation(...)])``.
-
 * New flourine PAW potential added to our :ref:`setup releases`.
-  It should be as accurate as the old one but will converge faster with number of
-  plane-waves.  The old potential is still the default, but it is recommended that the
-  new one is used for production calculations.  You can use it by specifying
-  ``setups={'F': 'v2'}`` (see also :ref:`manual_setups`).  It has been generated with
-  the following command::
+  It should be as accurate as the old one but will converge faster with
+  number of plane-waves.  The old potential is still the default, but
+  it is recommended that the new one is used for production calculations.
+  You can use it by specifying
+  ``setups={'F': 'v2'}`` (see also :ref:`manual_setups`).
+  It has been generated with the following command::
 
     $ gpaw dataset F -fPBE -w -t v2 -b
 
   There is also an LDA version of the potential.
+
+* BSE spectra in the Tamm-Dancoff approximation (dielectric function,
+  polarizability and EELS) now include the antiresonant poles at negative
+  frequencies, as ``BSE.get_chi_wGG()`` already did. This mostly changes the
+  real part, e.g. the static dielectric constant.
+
+* Implicit solvation calculations should now be used through the new interface,
+  as extensions: ``GPAW(..., extensions=[Solvation(...)])``. The legacy
+  interface is still available via ``gpaw.old.solvation``; in particular, the
+  special Poisson solvers ``ADM12PoissonSolver`` and
+  ``PolarizationPoissonSolver`` have not been ported from the legacy code.
+
+* Implicit solvation calculations are now supported in plane-wave mode, using
+  a conjugate-gradient Poisson solver that runs in parallel on all cores.
+  The extra cost of the solvent over the same calculation in vacuum is about
+  1.05–1.12× per geometry step (24–96 cores). Plane-wave mode gives a significant
+  performance boost relative to finite-difference calculations, and also
+  accelerates Solvated Jellium Method (SJM) calculations.
+
+* The solvation extension now has a dipole correction, in both plane-wave
+  and finite-difference modes. A Gaussian-derivative dipole layer is added
+  to the vacuum region, and its potential is solved in the same dielectric
+  as the system, so that the potential is flat at both ends of the cell and
+  both work functions are well-defined. Enable it with
+  ``Solvation(..., dipolelayer=True)``; see the
+  :ref:`solvation dipole documentation<solvation_dipole>`
+  for examples and options.
+
+* The solvated jellium method (``gpaw.extensions.electrochemistry.SJM``) has been ported
+  to :ref:`newgpaw`. Other than before it is now used as an
+  extension to the GPAW calculator, as described in :ref:`sjm`.
+  It now also allows the use of PW-mode.
+  ``SJM(solvation=..., potentiostat={...})`` takes the implicit-solvent
+  model and, in place of the ``sj`` dictionary, a ``potentiostat``
+  dictionary; ``sjm.change(potentiostat={...})``, called on that ``SJM``
+  object, substitutes the previous ``calc.set(sj={...})``.  Most of the
+  keys keep their names and meanings, with these exceptions:
+
+  * ``max_step`` is now called ``max_potential_stepsize``; the old name is
+    not accepted.
+  * ``tol`` defaults to 0.005 V and ``mixer`` to 0.2, where the legacy
+    calculator used 0.01 V and 0.5.
+  * ``pot_ref``, ``cip``, ``dirichlet`` and ``fdt`` have no equivalent yet,
+    so constant inner potential (CIP) and fluctuation-dissipation theorem
+    calculations still need the legacy ``gpaw.solvation.sjm.SJM`` calculator.
+  * The `plane` style for the ``H2O_layer`` keys has been made the default and
+    will be used if ``H2O_layer`` is set to ``True``. To return to the legacy
+    behavior set ``H2O_layer={'style': 'ghost_atoms'}``.
+  * We note that numerical values of potentials, energies and excess electrons
+    may differ slightly from the legacy SJM calculator, due to the new
+    implementation of the Poisson solver and changed defaults. Thus they
+    should not be compared directly.
+
+* Calculations with enough grid-points (`8^3` per core or `16**3` on a GPU)
+  will now distribute the density to all cores for better parallelization of
+  the calculation of the Kohn-Sham potential.  Use
+  ``parallel={'distribute_density': False}`` to disable this optimization.
+
+* Spin-orbit coupling can now be calculated with the zeroth order
+  regular approximation (ZORA) correction, which
+  is important for heavy elements (see :doi:`10.1063/1.466059`).
+  In order to preserve backwards
+  compatibility, the new ``zora`` keyword argument of the
+  :func:`~gpaw.spinorbit.soc_eigenstates` function, used for post-process
+  non-selfconsistent SOC corrections, is now mandatory.  At some point
+  in the future, ``zora=True`` will become the default.
+
+* The ``soc`` keyword has been deprecated.  It is now part of the "mode"
+  object: ``mode=PW(..., soc=True)``.
+
+* **Breaking change**: Self-consistent noncollinear calculations with
+  spin-orbit coupling turned on will now use the ZORA correction.
+  Use ``mode=PW(..., soc=True, _no_zora=True)`` to get the old behavior.
+
+* **Breaking change**: BSE (and BSE+) calculations with
+  ``add_soc=True`` (``bse_add_soc=True``) will now use the ZORA correction.
+  Use ``_no_zora=True`` to get the old behavior.
+
+* Fixed bug preventing use of SG15-potentials with semi-core states.
 
 
 Version 26.7.0
@@ -896,7 +1000,7 @@ Oct 19, 2020: :git:`20.10.0 <../20.10.0>`
 
 * The ``gpaw.spinorbit.get_anisotropy()`` method has been removed.  Use the
   :func:`~gpaw.spinorbit.soc_eigenstates` function combined with the
-  :meth:`~gpaw.spinorbit.BZWaveFunctions.calculate_band_energy` method.
+  :meth:`~gpaw.spinorbit.SOCResult.calculate_band_energy` method.
   See this tutorial: :ref:`magnetic anisotropy`.
 
 * Improvements on GLLBSC and other GLLB-type exchange-correlation potentials:

@@ -327,12 +327,11 @@ class ASECalculator:
         return list(compare_atoms(self.atoms, atoms))
 
     def eigenvalues(self):
-        eig_skn = self.dft.ibzwfs.get_all_eigs_and_occs()[0]
-        return broadcast(eig_skn * Ha if self.comm.rank == 0 else None,
-                         comm=self.comm)
+        eig_skn = self.dft.ibzwfs.get_all_eigs(broadcast=True)
+        return eig_skn * Ha
 
     def occupations(self):
-        occ_skn = self.dft.ibzwfs.get_all_eigs_and_occs()[1]
+        occ_skn = self.dft.ibzwfs.get_all_occs()
         return broadcast(occ_skn if self.comm.rank == 0 else None,
                          comm=self.comm)
 
@@ -469,7 +468,7 @@ class ASECalculator:
         return None if n_sr is None else n_r.data
 
     def get_eigenvalues(self, kpt=0, spin=0, broadcast=True):
-        eig_n = self.dft.ibzwfs.get_eigs_and_occs(kpt=kpt, spin=spin)[0] * Ha
+        eig_n = self.dft.ibzwfs._get_eigs_or_occs('eigs', kpt, spin) * Ha
         assert eig_n.dtype == np.float64
         if broadcast:
             if self.comm.rank != 0:
@@ -480,7 +479,7 @@ class ASECalculator:
     def get_occupation_numbers(self, kpt=0, spin=0, broadcast=True,
                                raw=False):
         ibzwfs = self.dft.ibzwfs
-        occ_n = ibzwfs.get_eigs_and_occs(kpt=kpt, spin=spin)[1]
+        occ_n = ibzwfs._get_eigs_or_occs('occs', kpt, spin)
         if not raw:
             weight = ibzwfs.ibz.weight_k[kpt] * ibzwfs.spin_degeneracy
             occ_n *= weight
@@ -513,7 +512,7 @@ class ASECalculator:
                 'Calculator is in collinear mode. '
                 'Collinear calculations require spin–orbit '
                 'coupling for nonzero orbital magnetic moments.')
-        if not self.params.soc:
+        if not self.params.mode.soc:
             warnings.warn('Non-collinear calculation was performed '
                           'without spin–orbit coupling. Orbital '
                           'magnetic moments may not be accurate.')
@@ -550,7 +549,6 @@ class ASECalculator:
         from gpaw.new.backwards_compatibility import FakeDensity
         return FakeDensity(ibzwfs=self.dft.ibzwfs,
                            density=self.dft.density,
-                           potential=self.dft.potential,
                            pot_calc=self.dft.pot_calc,
                            densities=self.dft.densities())
 
@@ -607,7 +605,7 @@ class ASECalculator:
             setup = self.setups[a]
             dexc += xc.calculate_paw_correction(
                 setup, np.array([pack_density(D_ii) for D_ii in D_sii.real]))
-        dexc = dft.ibzwfs.domain_comm.sum_scalar(dexc)
+        dexc = density.comm.sum_scalar(dexc)
         return (exct + dexc - dft.energies._energies['xc']) * Ha
 
     def diagonalize_full_hamiltonian(self,
@@ -677,14 +675,14 @@ class ASECalculator:
         kbcomm1 = dft.ibzwfs.kpt_band_comm
         kbcomm2 = builder.communicators['D']
         potential = dft.potential.redist(
-            builder.grid,
-            builder.electrostatic_potential_desc,
-            builder.atomdist,
+            builder.wf_grid,
+            builder.wf_atomdist,
             kbcomm1, kbcomm2)
         density = dft.density.redist(builder.grid,
                                      builder.interpolation_desc,
                                      builder.atomdist,
-                                     kbcomm1, kbcomm2)
+                                     dft.pot_calc.domain_complementary_comm,
+                                     builder.communicators['X'])
         ibzwfs = builder.create_ibz_wave_functions(basis_set, potential)
         ibzwfs.fermi_levels = dft.ibzwfs.fermi_levels
 

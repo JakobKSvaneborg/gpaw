@@ -355,15 +355,15 @@ def read_dft_state(reader: ulm.Reader,
         params = Parameters(**kwargs)
         builder = params.dft_component_builder(atoms, log=log)
 
-    (kpt_comm, band_comm, domain_comm, kpt_band_comm) = (
-        builder.communicators[x] for x in 'kbdD')
+    (kpt_comm, band_comm, domain_complementary_comm, kpt_band_comm) = (
+        builder.communicators[x] for x in 'kbXD')
 
     nt_sR = builder.grid.empty(builder.ncomponents)
-    vt_sR = builder.grid.empty(builder.ncomponents)
+    vt_sR = builder.wf_grid.empty(builder.ncomponents)
 
     if builder.xc.type == 'MGGA':
         taut_sR = builder.grid.empty(builder.ncomponents)
-        dedtaut_sR = builder.grid.empty(builder.ncomponents)
+        dedtaut_sR = builder.wf_grid.empty(builder.ncomponents)
     else:
         taut_sR = None
         dedtaut_sR = None
@@ -373,26 +373,31 @@ def read_dft_state(reader: ulm.Reader,
         [(setup.ni * (setup.ni + 1) // 2) for setup in builder.setups],
         atomdist=builder.atomdist, dtype=dtype)
     D_asp = atom_array_layout.empty(builder.ncomponents)
-    dH_asp = atom_array_layout.empty(builder.ncomponents)
+    wf_atom_array_layout = AtomArraysLayout(
+        [(setup.ni * (setup.ni + 1) // 2) for setup in builder.setups],
+        atomdist=builder.wf_atomdist, dtype=dtype)
+    dH_asp = wf_atom_array_layout.empty(builder.ncomponents)
 
-    if kpt_band_comm.rank == 0:
+    if domain_complementary_comm.rank == 0:
         nt_sR.scatter_from(nt_sR_array)
-        vt_sR.scatter_from(vt_sR_array)
-        if builder.xc.type == 'MGGA':
+        if taut_sR is not None:
             taut_sR.scatter_from(taut_sR_array)
-            dedtaut_sR.scatter_from(dedtaut_sR_array)
         D_asp.scatter_from(D_sap_array)
+    if kpt_band_comm.rank == 0:
+        vt_sR.scatter_from(vt_sR_array)
+        if dedtaut_sR is not None:
+            dedtaut_sR.scatter_from(dedtaut_sR_array)
         dH_asp.scatter_from(dH_sap_array)
     if reader.version < 4:
         convert_to_new_packing_convention(D_asp, density=True)
         convert_to_new_packing_convention(dH_asp)
 
-    kpt_band_comm.broadcast(nt_sR.data, 0)
+    domain_complementary_comm.broadcast(nt_sR.data, 0)
     kpt_band_comm.broadcast(vt_sR.data, 0)
-    if builder.xc.type == 'MGGA':
-        kpt_band_comm.broadcast(taut_sR.data, 0)
+    if taut_sR is not None and dedtaut_sR is not None:
+        domain_complementary_comm.broadcast(taut_sR.data, 0)
         kpt_band_comm.broadcast(dedtaut_sR.data, 0)
-    kpt_band_comm.broadcast(D_asp.data, 0)
+    domain_complementary_comm.broadcast(D_asp.data, 0)
     kpt_band_comm.broadcast(dH_asp.data, 0)
 
     # if reader.version >= 4:
@@ -404,14 +409,26 @@ def read_dft_state(reader: ulm.Reader,
         else:
             vHt_x_array = None
         vHt_x = builder.electrostatic_potential_desc.empty()
-        if kpt_band_comm.rank == 0:
+        if domain_complementary_comm.rank == 0:
             vHt_x.scatter_from(vHt_x_array)
-        kpt_band_comm.broadcast(vHt_x.data, 0)
+        domain_complementary_comm.broadcast(vHt_x.data, 0)
     else:
         vHt_x = None
 
+    ibzwfs = builder.read_ibz_wave_functions(reader)
+    vt_sR = vt_sR.to_xp(ibzwfs.xp)
+    nt_sR = nt_sR.to_xp(ibzwfs.xp)
+    D_asp = D_asp.to_full().to_xp(ibzwfs.xp)
+    dH_asp = dH_asp.to_full().to_xp(ibzwfs.xp)
+    if vHt_x is not None:
+        vHt_x = vHt_x.to_xp(ibzwfs.xp)
+    if taut_sR is not None:
+        taut_sR = taut_sR.to_xp(ibzwfs.xp)
+    if dedtaut_sR is not None:
+        dedtaut_sR = dedtaut_sR.to_xp(ibzwfs.xp)
+
     density = Density.from_data_and_setups(
-        nt_sR, taut_sR, D_asp.to_full(),
+        nt_sR, taut_sR, D_asp,
         builder.params.charge,
         builder.setups,
         builder.get_pseudo_core_densities(),
@@ -437,8 +454,7 @@ def read_dft_state(reader: ulm.Reader,
 
     energies = DFTEnergies(**ec)
 
-    potential = Potential(vt_sR, dH_asp.to_full(), dedtaut_sR, vHt_x, e_stress)
-    ibzwfs = builder.read_ibz_wave_functions(reader)
+    potential = Potential(vt_sR, dH_asp, dedtaut_sR, vHt_x, e_stress)
 
     return builder, params, (ibzwfs, density, potential, energies)
 

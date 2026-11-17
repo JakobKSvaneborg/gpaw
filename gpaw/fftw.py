@@ -7,18 +7,18 @@ Python wrapper for FFTW3 library
 """
 from __future__ import annotations
 
+import threading
 import weakref
 from types import ModuleType
 
-import numpy as np
-from scipy.fft import fftn, ifftn, irfftn, rfftn
-
 import gpaw.cgpaw as cgpaw
+import numpy as np
 from gpaw.gpu import is_hip
 from gpaw.new import trace
 from gpaw.new.c import pw_insert_gpu
 from gpaw.typing import Array1D, Array3D, DTypeLike, IntVector
 from gpaw.utilities import as_complex_dtype, as_real_dtype, get_dtype_precision
+from scipy.fft import fftn, ifftn, irfftn, rfftn
 
 ESTIMATE = 64
 MEASURE = 0
@@ -85,7 +85,7 @@ def create_plans(size_c: IntVector,
                  flags: int = MEASURE,
                  xp: ModuleType = np) -> FFTPlans:
     """Create plan-objects for FFT and inverse FFT."""
-    key = (tuple(size_c), dtype, flags, xp)
+    key = (tuple(size_c), dtype, flags, xp, threading.get_ident())
     # Look up weakref to plan:
     if key in _plan_cache:
         plan = _plan_cache[key]()
@@ -104,6 +104,8 @@ def create_plans(size_c: IntVector,
 
 
 class FFTPlans:
+    xp = np
+
     def __init__(self,
                  size_c: IntVector,
                  dtype: DTypeLike,
@@ -224,7 +226,6 @@ def rfftn_patch(tmp_R):
 
 def irfftn_patch(B, shape):
     import cupy as xp
-
     from gpaw.gpu import cupyx
     A = xp.empty(shape, dtype=complex)
     A[:, :, :B.shape[2]] = B
@@ -244,6 +245,7 @@ class CuPyFFTPlans(FFTPlans):
         self.dtype = dtype
         super().__init__(size_c, dtype, empty=cp.empty)
         self.Q_G_cache: dict[PWDesc, Array1D] = {}
+        self.xp = cp
 
     @trace(gpu=True)
     def fft(self):

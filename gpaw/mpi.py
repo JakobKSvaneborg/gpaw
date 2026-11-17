@@ -13,9 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from ase.parallel import MPI as ASE_MPI
-from ase.parallel import broadcast as asebroadcast
-from ase.parallel import world as aseworld
 
 import gpaw
 from gpaw.gpu import cupy, is_hip
@@ -106,6 +103,8 @@ def broadcast_exception(comm):
 
 
 def rank0_call(func, comm):
+    from ase.parallel import broadcast as asebroadcast
+
     """
         Wrap function with communicator such that
         it will be only called on rank 0.
@@ -861,28 +860,8 @@ else:
         world = _world  # type: ignore
 
 
-def verify_ase_world():
-    # ASE does not like that GPAW uses world.size at import time.
-    # .... because of GPAW's own import time communicator mish-mash.
-    # Now, GPAW wants to verify world.size and cannot do so,
-    # because of what ASE does for GPAW's sake.
-    # This really needs improvement!
-    assert aseworld is not None
-
-    if isinstance(aseworld, ASE_MPI):
-        # We only want to check if the communicator was already initialized.
-        # Otherwise the communicator will be initialized as a side effect
-        # of accessing the .size attribute,
-        # which ASE's tests will complain about.
-        check_size = aseworld.comm is not None
-    else:
-        check_size = True  # A real communicator, so we want to check that
-
-    if check_size and world.size != aseworld.size:
-        raise RuntimeError('Please use "gpaw python" to run in parallel')
-
-
-verify_ase_world()
+def ASE_PARALLEL_WORLD_HOOK():
+    return world
 
 
 def parallel(func=None, *, name='comm'):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable, Generator
 from functools import cached_property
 from typing import TYPE_CHECKING, Generic, TypeVar
@@ -8,12 +9,12 @@ import numpy as np
 from ase.io.ulm import Writer
 from ase.units import Bohr, Ha
 
+from gpaw.core import UGArray
 from gpaw.gpu import as_np
-from gpaw.gpu.mpi import CuPyMPI
+# from gpaw.gpu.mpi import CuPyMPI
 from gpaw.mpi import MPIComm, serial_comm
 from gpaw.new import zips
 from gpaw.new.brillouin import IBZ
-from gpaw.new.c import GPU_AWARE_MPI
 from gpaw.new.potential import Potential
 from gpaw.new.pwfd.wave_functions import PWFDWaveFunctions
 from gpaw.new.timer import trace
@@ -63,9 +64,6 @@ class IBZWaveFunctions(Generic[WFT]):
         self.fermi_levels: Array1D | None = None  # hartree
 
         self.xp = wfs.xp
-        if self.xp is not np:
-            if not GPU_AWARE_MPI:
-                self.kpt_comm = CuPyMPI(self.kpt_comm)  # type: ignore
 
         self.move_wave_functions: Callable[..., None] = lambda *args: None
 
@@ -128,7 +126,8 @@ class IBZWaveFunctions(Generic[WFT]):
     @property
     def fermi_level(self) -> float:
         fl = self.fermi_levels
-        assert fl is not None and len(fl) == 1
+        if fl is None or len(fl) != 1:
+            raise ValueError('No Fermi-level!')
         return fl[0]
 
     def summary(self, log):
@@ -171,6 +170,10 @@ class IBZWaveFunctions(Generic[WFT]):
 
     def __iter__(self) -> Generator[WFT]:
         yield from self._wfs_u
+
+    @property
+    def atomdist(self):
+        return self._wfs_u[0].P_ani.layout.atomdist
 
     def zero_padded_iter(self):
         """Load-balancing for kpt_comm when doing hybrid functionals."""
@@ -227,8 +230,36 @@ class IBZWaveFunctions(Generic[WFT]):
 
         return e_band, e_entropy, e_entropy * occ_calc.extrapolate_factor
 
-    def add_to_density(self, nt_sR, D_asii) -> None:
-        """Compute density and add to ``nt_sR`` and ``D_asii``."""
+    @property
+    def has_occs(self) -> bool:
+        flag = True
+        try:
+            for wfs in self:
+                flag = flag and (wfs._occ_n is not None)
+        except ValueError:
+            return False
+        return flag
+
+    def calculate_density(self,
+                          nt_sR: UGArray,
+                          D_asii) -> None:
+        """Compute density and place in ``nt_sR`` and ``D_asii``."""
+        if nt_sR.desc.comm.size != self.domain_comm.size:
+            my_nt_sR = nt_sR.desc.new(
+                comm=self.domain_comm).empty(self.ncomponents, xp=self.xp)
+            atomdist = self.atomdist
+            my_D_asii = D_asii.layout.new(
+                atomdist=atomdist, xp=self.xp).zeros(self.ncomponents)
+            self.calculate_density(my_nt_sR, my_D_asii)
+            my_nt_sR.redist_to(
+                nt_sR, self.kpt_band_comm, serial_comm)
+            D_asii.data[:] = my_D_asii.redist(
+                D_asii.layout.atomdist, self.kpt_band_comm, serial_comm).data
+            return
+
+        nt_sR.data[:] = 0.0
+        D_asii.data[:] = 0.0
+
         for wfs in self:
             wfs.add_to_density(nt_sR, D_asii)
 
@@ -243,6 +274,14 @@ class IBZWaveFunctions(Generic[WFT]):
         pass  # overwritten in LCAOIBZWaveFunctions class
 
     def add_to_ked(self, taut_sR) -> None:
+        if taut_sR.desc.comm.size != self.domain_comm.size:
+            my_taut_sR = taut_sR.desc.new(
+                comm=self.domain_comm).empty(self.ncomponents, xp=self.xp)
+            self.add_to_ked(my_taut_sR)
+            my_taut_sR.redist_to(
+                taut_sR, self.kpt_band_comm, serial_comm)
+            return
+        taut_sR.data[:] = 0.0
         for wfs in self:
             wfs.add_to_ked(taut_sR)
         self.kpt_comm.sum(taut_sR.data)
@@ -257,8 +296,14 @@ class IBZWaveFunctions(Generic[WFT]):
         wfs = self.get_wfs_on_master(kpt=kpt, spin=spin, n1=band, n2=band + 1)
         if wfs is None:
             return None
-        assert isinstance(wfs, PWFDWaveFunctions)
-        psit_X = wfs.psit_nX[0].to_pbc_grid()
+
+        if isinstance(wfs, PWFDWaveFunctions):
+            psit_X = wfs.psit_nX[0].to_pbc_grid()
+        else:
+            # LCAO mode
+            # we only have one band in wfs by construction
+            psit_X = wfs.to_uniform_grid(0, 1)[0].to_pbc_grid()
+
         grid = psit_X.desc.uniform_grid_with_grid_spacing(grid_spacing)
         psi_r = psit_X.interpolate(grid=grid)
 
@@ -310,38 +355,47 @@ class IBZWaveFunctions(Generic[WFT]):
 
         return ibz, ncomponents, wfs_u, fermi_levels
 
-    def get_eigs_and_occs(self, kpt=0, spin=0):
+    def _get_eigs_or_occs(self, what: str, kpt: int, spin: int):
+        attr = '_occ_n' if what == 'occs' else 'eig_n'
         if self.domain_comm.rank == 0 and self.band_comm.rank == 0:
             rank = self.rank_ks[kpt, spin]
             if rank == self.kpt_comm.rank:
                 wfs = self._get_wfs(kpt, spin)
                 if rank == 0:
-                    return wfs.eig_n, wfs._occ_n
-                self.kpt_comm.send(wfs.eig_n, 0)
-                self.kpt_comm.send(wfs._occ_n, 0)
+                    return getattr(wfs, attr)
+                self.kpt_comm.send(getattr(wfs, attr), 0)
             elif self.kpt_comm.rank == 0:
-                eig_n = np.empty(self.nbands)
-                occ_n = np.empty(self.nbands)
-                self.kpt_comm.receive(eig_n, rank)
-                self.kpt_comm.receive(occ_n, rank)
-                return eig_n, occ_n
-        return np.zeros(0), np.zeros(0)
+                x_n = np.empty(self.nbands)
+                self.kpt_comm.receive(x_n, rank)
+                return x_n
+        return np.zeros(0)
 
     def get_all_eigs_and_occs(self, broadcast=False):
+        warnings.warn('Please use get_all_eigs() and get_all_eigs()',
+                      DeprecationWarning)
+        return (self.get_all_eigs(broadcast=broadcast),
+                self.get_all_occs(broadcast=broadcast))
+
+    def get_all_eigs(self, broadcast=False):
+        return self._get_all_eigs_or_occs('eigs', broadcast)
+
+    def get_all_occs(self, broadcast=False):
+        return self._get_all_eigs_or_occs('occs', broadcast)
+
+    def _get_all_eigs_or_occs(self, what: str, broadcast: bool):
         nkpts = len(self.ibz)
-        mynbands = self.nbands if self.comm.rank == 0 or broadcast else 0
-        eig_skn = np.empty((self.nspins, nkpts, mynbands))
-        occ_skn = np.empty((self.nspins, nkpts, mynbands))
+        if broadcast or self.comm.rank == 0:
+            x_skn = np.empty((self.nspins, nkpts, self.nbands))
+        else:
+            x_skn = np.empty((0, 0, 0))
         for k in range(nkpts):
             for s in range(self.nspins):
-                eig_n, occ_n = self.get_eigs_and_occs(k, s)
+                x_n = self._get_eigs_or_occs(what, k, s)
                 if self.comm.rank == 0:
-                    eig_skn[s, k, :] = eig_n
-                    occ_skn[s, k, :] = occ_n
+                    x_skn[s, k, :] = x_n
         if broadcast:
-            self.comm.broadcast(eig_skn, 0)
-            self.comm.broadcast(occ_skn, 0)
-        return eig_skn, occ_skn
+            self.comm.broadcast(x_skn, 0)
+        return x_skn
 
     def forces(self,
                potential: Potential,
@@ -350,14 +404,9 @@ class IBZWaveFunctions(Generic[WFT]):
         self.make_sure_wfs_are_read_from_gpw_file()
         F_av = self.xp.zeros((len(potential.dH_asii), 3))
         for wfs in self:
-            wfs.force_contribution(potential, F_av)
-        hamiltonian.update_wave_functions(self, forces=True)
-        for wfs in self.zero_padded_iter():
-            if isinstance(wfs, PWFDWaveFunctions):
-                hamiltonian.apply_orbital_dependent(
-                    self, D_asii, wfs.psit_nX, wfs.spin,
-                    calculate_energy=False, F_av=F_av)
-        self.kpt_band_comm.sum(F_av)
+            F_av += wfs.force_contribution(potential)
+        self.kpt_comm.sum(F_av)
+        F_av += hamiltonian.force_contribution(self, D_asii)
         return F_av
 
     def write(self, writer: Writer, flags) -> None:
@@ -366,14 +415,16 @@ class IBZWaveFunctions(Generic[WFT]):
         ... k-points, symmetry information, projections and possibly
         also the wave functions.
         """
-        eig_skn, occ_skn = self.get_all_eigs_and_occs()
-        if not self.collinear:
-            eig_skn = eig_skn[0]
-            occ_skn = occ_skn[0]
+        eig_skn = self.get_all_eigs()
+        occ_skn = self.get_all_occs()
         assert self.fermi_levels is not None
-        writer.write(fermi_levels=self.fermi_levels * Ha,
-                     eigenvalues=eig_skn * Ha,
-                     occupations=occ_skn)
+        if self.comm.rank == 0:
+            if not self.collinear:
+                eig_skn = eig_skn[0]
+                occ_skn = occ_skn[0]
+            writer.write(fermi_levels=self.fermi_levels * Ha,
+                         eigenvalues=eig_skn * Ha,
+                         occupations=occ_skn)
         ibz = self.ibz
         writer.child('kpts').write(
             atommap=ibz.symmetries.atommap_sa,
@@ -468,7 +519,8 @@ class IBZWaveFunctions(Generic[WFT]):
 
         ibz = self.ibz
 
-        eig_skn, occ_skn = self.get_all_eigs_and_occs()
+        eig_skn = self.get_all_eigs()
+        occ_skn = self.get_all_occs()
 
         if self.comm.rank != 0:
             return
@@ -599,12 +651,16 @@ class IBZWaveFunctions(Generic[WFT]):
 
         return e_kin + e_kin_paw
 
-    def number_of_occupied_bands(self,
-                                 tolerance: float = 1e-5) -> int:
-        nocc = 0
+    def highest_occupied_bands(self, tolerance: float = 1e-5) -> list[int]:
+
+        # return the highest occupied band
+        nocc_s = [0 for _ in range(self.nspins)]
         for wfs in self:
-            nocc = max(nocc, int((wfs.occ_n > tolerance).sum()))
-        return int(self.kpt_comm.max_scalar(nocc))
+            mask = wfs.occ_n > tolerance
+            highest_occupied = np.flatnonzero(mask)[-1] if np.any(mask) else -1
+            nocc_s[wfs.spin] = int(max(nocc_s[wfs.spin], highest_occupied + 1))
+
+        return [int(self.kpt_comm.max_scalar(nocc)) for nocc in nocc_s]
 
 
 def bytes_for_projectors(ibzwfs: IBZWaveFunctions) -> int:

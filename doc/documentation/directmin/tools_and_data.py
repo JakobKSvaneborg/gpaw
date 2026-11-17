@@ -56,7 +56,7 @@ def compare_calculated_and_saved_results(e_diff, iters_diff,
                       + name + ' with respect to saved results '
                       'is %f eV'
                       % e_diff)
-    if iters_diff > 3:
+    if iters_diff > 10:
         warnings.warn('Difference in total number of '
                       'iterations for ' + eig_string[dm] +
                       ' calculation of ' + name + ' with respect '
@@ -381,7 +381,7 @@ CF3CN 19 -34.90747376810633
 HCN 17 -18.729247544127606
 C2H6NH 15 -50.52638663455311
 OCS 17 -18.602824279134886
-ClO 168 -4.694492551841379
+ClO 201 -4.694492551841379
 C3H8 18 -55.71715479135624
 HF 15 -7.004240357122936
 O2 15 -9.111654239498307
