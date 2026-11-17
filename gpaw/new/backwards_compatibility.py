@@ -291,13 +291,23 @@ class KPT:
         if isinstance(wfs, PWFDWaveFunctions):
             self.psit_nX = wfs.psit_nX
         else:
-            self.C_nM = wfs.C_nM.data
-            self.S_MM = wfs.S_MM.data.conj()
             self.P_aMi = wfs.P_aMi
         if mode == 'fd':
             self.phase_cd = wfs.psit_nX.desc.phase_factor_cd
         else:
             self.phase_cd = None
+
+    @property
+    def C_nM(self):
+        return self.wfs.C_nM.data
+
+    @C_nM.setter
+    def C_nM(self, value):
+        self.wfs.C_nM.data[:] = value
+
+    @property
+    def S_MM(self):
+        return self.wfs.S_MM.data.conj()
 
     @property
     def P_ani(self):

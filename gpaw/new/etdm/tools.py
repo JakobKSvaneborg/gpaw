@@ -15,7 +15,7 @@ def get_n_occ(f_n):
     return n_occ
 
 
-def sort_orbitals_according_to_occ(ibzwfs, update_mom=False):
+def sort_orbitals_according_to_occ(ibzwfs, mom=None):
 
     """
     Sort orbitals according to the occupation
@@ -24,15 +24,15 @@ def sort_orbitals_according_to_occ(ibzwfs, update_mom=False):
     :return:
     """
 
-    # for LCAO
+    changed = False
     for wfs in ibzwfs:
-        changedocc, ind = \
-            sort_orbitals_according_to_occ_wfs(ibzwfs, wfs,
-                                               update_mom=update_mom)
+        changedocc, _ = sort_orbitals_according_to_occ_wfs(ibzwfs, wfs, mom=mom)
+        changed = changed or changedocc
+    return bool(ibzwfs.kpt_comm.max_scalar(int(changed)))
 
 
-def sort_orbitals_according_to_occ_wfs(ibzwfs, wfs, update_mom=False, 
-                                       update_eps=True):
+def sort_orbitals_according_to_occ_wfs(ibzwfs, wfs, mom=None,
+                                     update_eps=True):
 
     changedocc = False
     ind = np.array([])
@@ -53,28 +53,20 @@ def sort_orbitals_according_to_occ_wfs(ibzwfs, wfs, update_mom=False,
         if update_eps:
             wfs._eig_n[:] = wfs._eig_n[ind]
 
-        #if update_mom:
-            # OccupationsMOM.numbers needs
-            # to be updated after sorting
-        # update_mom_numbers(ibzwfs, wfs)
+        if mom is not None:
+            update_mom_numbers(mom, wfs)
 
         changedocc = True
 
     return changedocc, ind
 
 
-def update_mom_numbers(ibzwfs, wfs):
-    # check if it works properly
-    if ibzwfs.collinear and ibzwfs.nspins == 1:
-        degeneracy = 2
-    else:
-        degeneracy = 1
-    # is it translated like this?
-    wfs._occ_n = \
-        (wfs._occ_n / wfs.weight * degeneracy)
+def update_mom_numbers(mom, wfs):
+    """Update MOM numbers"""
+    mom.numbers[wfs.spin] = wfs.occ_n.copy()
 
 
-def sort_orbitals_according_to_energies(hamiltonian, ibzwfs):
+def sort_orbitals_according_to_energies(hamiltonian, ibzwfs, mom=None):
     """
     Sort orbitals according to the eigenvalues or
     the diagonal elements of the Hamiltonian matrix
@@ -92,11 +84,8 @@ def sort_orbitals_according_to_energies(hamiltonian, ibzwfs):
         assert len(ind) == len(wfs.occ_n)
         wfs._occ_n = wfs._occ_n[ind]
 
-        #occ_name = getattr(wfs.occupations, "name", None)
-        #if occ_name == 'mom':
-            # OccupationsMOM.numbers needs to be updated
-            # after sorting
-        #    update_mom_numbers(wfs, kpt)
+        if mom is not None:
+            update_mom_numbers(mom, wfs)
 
 
 def excite(calc, i, a, spin=(0, 0), sort=False):
@@ -147,7 +136,7 @@ def excite(calc, i, a, spin=(0, 0), sort=False):
                 if wfs.s == s:
                     wfs.myocc_n = f_sn[s]
                     changedocc = sort_orbitals_according_to_occ_wfs(
-                        calc.ibzwfs, wfs, update_mom=False)[0]
+                        calc.ibzwfs, wfs)[0]
                     if changedocc:
                         f_sn[s] = wfs.myocc_n
 

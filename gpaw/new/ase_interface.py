@@ -529,7 +529,9 @@ class ASECalculator:
     @property
     def wfs(self):
         wfs, dft = self._wfs_dft
-        if dft is not self._dft:
+        if (dft is not self._dft or
+                wfs.occ_calc is not self.dft.scf_loop.occ_calc or
+                wfs.occupations is not self.dft.scf_loop.occ_calc.occ):
             from gpaw.new.backwards_compatibility import FakeWFS
             wfs = FakeWFS(self.dft.ibzwfs,
                           self.dft.density,

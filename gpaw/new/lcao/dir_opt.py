@@ -1,3 +1,5 @@
+from copy import copy
+
 import numpy as np
 import warnings
 from gpaw.new.energies import DFTEnergies
@@ -70,6 +72,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.searchdir_algo_name = searchdir_algo_name
         self.occ_calc = occ_calc
         self.mixer = mixer
+        self.log = None
         self.linesearch_algo = linesearch_algo
         self.iter = 0
         self.update_ref_orbitals_counter = 20
@@ -86,7 +89,6 @@ class DirOptLCAO(LCAOEigensolver):
 
         # MISSING: get functional, randomize orbitals
         # MISSING: localize for sic
-        # MISSING: initialize mom
 
     def initialize(self, ibzwfs, density, potential, hamiltonian, pot_calc):
         """
@@ -96,28 +98,36 @@ class DirOptLCAO(LCAOEigensolver):
         Set first reference orbitals and keyword for preconditioner
         """
 
-        # First diagonalization
-        # this could be skipped in certain circumstances, such as during
-        # an excited state calculation (we do not need initial orbitals in
-        # that case)
-        if not self.excited_state:
+        # Generate initial orbitals only when none are available
+        # Reuse and orthonormalize existing orbitals, also after atomic moves
+        need_canon_coef = (self.need_init_orbs and
+                           not ibzwfs.has_wave_functions())
+        if need_canon_coef:
             super().iterate(ibzwfs, density, potential, hamiltonian)
         else:
-            # i need to add a keyword for the type of orthonormalization
-            ibzwfs.orthonormalize(self.ortho)
+            for wfs in ibzwfs:
+                wfs.orthonormalize(type=self.ortho)
+        self.need_init_orbs = False
+
+        if any(not wfs.has_eigs for wfs in ibzwfs):
+            # Moving atoms removes eigenvalues. Evaluate orbital energies
+            # for reused orbitals
+            matrix_calculator = \
+                hamiltonian.create_hamiltonian_matrix_calculator(potential)
+            for wfs in ibzwfs:
+                if not wfs.has_eigs:
+                    h_mm = matrix_calculator.calculate_matrix(wfs)
+                    c_nm = wfs.C_nM.data
+                    wfs.eig_n = np.einsum('nM,nM->n', c_nm @ h_mm.data,
+                                          c_nm.conj()).real
 
         # this also does not need to be done if they are read
         nelectrons = density.nvalence - density.charge + pot_calc.charge
         ibzwfs.calculate_occs(self.occ_calc, nelectrons)
-        # is this a repetition?
-        # sort_orbitals_according_to_occ(ibzwfs)
 
-        # initial sorting of the orbitals to be put here,
-        # there can't be gaps in the occupations
         self.initial_sort_orbitals(ibzwfs, self.occ_calc)
+        self.initialize_mom_reference_orbitals(ibzwfs, nelectrons)
 
-        # If excited state then i have to overwrite the
-        # default occupation numbers stored in occ_calc
         # Initialize objective function
         self.objfunc = LCAOObjectiveFunction(ibzwfs, self.representation,
                                              self.matrix_exp, self.mixer)
@@ -137,9 +147,6 @@ class DirOptLCAO(LCAOEigensolver):
             shape.append(len(self.objfunc.a_vec_u[u].data))
             a.append(self.objfunc.a_vec_u[u].data)
             self.ind_up.append(self.objfunc.a_vec_u[u].ind_up)
-
-        # initialize mom reference orbitals
-        #self.initialize_mom_reference_orbitals(ibzwfs, density)
 
         # Set reference orbitals
         self.ref_orbitals = []
@@ -211,9 +218,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.update_ref_orbitals(ibzwfs)
 
         if self.iter == 1:
-            self.etdm._energy, self.etdm._gradient = \
-                self.objfunc._calc_energy_and_gradient(shuttle)
-            self.old_gradient = None
+            self.etdm.gradient = shuttle
         else:
             self.etdm._gradient = self.old_gradient
 
@@ -231,7 +236,6 @@ class DirOptLCAO(LCAOEigensolver):
         self.etdm._gradient = None
         self.etdm.gradient = shuttle
         self.old_gradient = self.etdm.gradient
-        error = self.objfunc.error
 
         # print('grad after')
         # print(self.etdm.gradient[0,:10])
@@ -244,7 +248,13 @@ class DirOptLCAO(LCAOEigensolver):
         self.density = self.objfunc.density
         self.potential = self.objfunc.potential
 
-        return 0.0, error, self.objfunc.tot_energy
+        if getattr(self.occ_calc.occ, 'name', None) == 'mom':
+            occupations = [wfs.occ_n.copy() for wfs in ibzwfs]
+            nelectrons = density.nvalence - density.charge + pot_calc.charge
+            ibzwfs.calculate_occs(self.occ_calc, nelectrons)
+            self.check_mom(ibzwfs, occupations, hamiltonian, pot_calc)
+
+        return 0.0, self.objfunc.error, self.objfunc.tot_energy
 
     def update_to_canonical_orbitals(self, wfs, hamiltonian,
                                      potential,
@@ -257,11 +267,11 @@ class DirOptLCAO(LCAOEigensolver):
             hamiltonian.create_hamiltonian_matrix_calculator(potential)
         h_mm = matrix_calculator.calculate_matrix(wfs)
 
-        # REMOVE FIRST OPTION
         if update_orb_to_canonical:
             # Diagonalize entire Hamiltonian matrix
-            wfs.C_nM.data, wfs.eig_n = \
+            coefficients, wfs.eig_n = \
                 self.rotate_subspace(h_mm.data, wfs.C_nM.data)
+            wfs.C_nM.data[:] = coefficients
         else:
             # Diagonalize equally occupied subspaces separately
             occ_n = wfs.myocc_n
@@ -284,26 +294,79 @@ class DirOptLCAO(LCAOEigensolver):
         eps, w = np.linalg.eigh(l_nn)
         return w.T.conj() @ c_nm, eps
 
-    def update_ref_orbitals(self, ibzwfs):
+    def update_ref_orbitals(self, ibzwfs, *, force=False):
         """
         Update reference orbitals and reset search direction algorithm
         """
-        # MISSING: check if canonical orbitals are needed, or mom restart,
-
         counter = self.update_ref_orbitals_counter
 
-        if (self.iter % counter == 0 and self.iter > 1):
+        if force or (self.iter % counter == 0 and self.iter > 1):
             # set reference orbitals
             for u, wfs in enumerate(ibzwfs):
                 n_dim = self.objfunc._a_vec_u[u]._ndim
                 self.ref_orbitals[u].data = np.copy(wfs.C_nM.data[:n_dim])
 
-            # The accumulated rotation is now included in the reference.
             self.etdm.a_u = 0.0 * self.etdm.a_u
             self.objfunc.a_vec_u = self.etdm.a_u.a_ux
 
             self.iter = 1
             self.etdm.searchdir_algo.reset()
+            self.old_gradient = None
+            self.precond = False
+
+    def check_mom(self, ibzwfs, occupations, hamiltonian, pot_calc):
+        """Restart if MOM changes occupation.
+        """
+        mom = self.occ_calc.occ
+        changed = any(not np.array_equal(wfs.occ_n, occ_n)
+                      for wfs, occ_n in zip(ibzwfs, occupations))
+        reordered = sort_orbitals_according_to_occ(ibzwfs, mom=mom)
+        changed = bool(ibzwfs.kpt_comm.max_scalar(int(changed)))
+        if not (changed or reordered):
+            return None
+
+        if self.log is not None:
+            self.log('MOM has detected variational collapse, '
+                     'occupied orbitals have changed')
+
+        # Canonicalize the full space and select the target occupied
+        # subspaces again
+        for wfs in ibzwfs:
+            self.update_to_canonical_orbitals(
+                wfs, hamiltonian, self.potential, update_orb_to_canonical=True)
+        nelectrons = (self.density.nvalence - self.density.charge +
+                     pot_calc.charge)
+        ibzwfs.calculate_occs(self.occ_calc, nelectrons)
+        sort_orbitals_according_to_occ(ibzwfs, mom=mom)
+        self.update_ref_orbitals(ibzwfs, force=True)
+        self.objfunc.f_n = ibzwfs.get_all_eigs_and_occs(broadcast=False)[1]
+
+        shuttle = {'ibzwfs': ibzwfs,
+                   'density': self.density,
+                   'potential': self.potential,
+                   'hamiltonian': hamiltonian,
+                   'pot_calc': pot_calc,
+                   'ref_orbitals': self.ref_orbitals}
+        self.etdm.gradient = shuttle
+        self.old_gradient = self.etdm.gradient
+        self.dens_error = self.objfunc.dens_error
+        self.density = self.objfunc.density
+        self.potential = self.objfunc.potential
+        return self.objfunc.error, self.objfunc.tot_energy
+
+    def check_mom_no_update_of_occupations(self, ibzwfs):
+        """Warn about variational collapse after getting canonical
+           orbitals without updating occupation numbers"""
+        mom = copy(self.occ_calc.occ)
+        mom.numbers = mom.numbers.copy()
+        f_sn = mom.update_occupations()
+        changed = any(not np.array_equal(wfs.occ_n, f_sn[wfs.spin])
+                      for wfs in ibzwfs)
+        if ibzwfs.kpt_comm.max_scalar(int(changed)):
+            warnings.warn('MOM has detected variational collapse '
+                          'after getting canonical orbitals. Check '
+                          'that the orbitals are consistent with the '
+                          'initial guess.')
 
     def postprocess(self, ibzwfs, density, potential, hamiltonian,
                     maxiter, cc, log):
@@ -313,12 +376,20 @@ class DirOptLCAO(LCAOEigensolver):
                                               hamiltonian,
                                               potential)
 
+        occ = self.occ_calc.occ
+        mom = occ if getattr(occ, 'name', None) == 'mom' else None
+        if mom is not None:
+            self.check_mom_no_update_of_occupations(ibzwfs)
+
         if self.excited_state:
             # reorder orbitals according to energies
-            sort_orbitals_according_to_energies(hamiltonian, ibzwfs)
-            # reorder occupation numbers
-            for i, wfs in enumerate(ibzwfs):
-                wfs._occ_n = self.initial_occupation_numbers[i]
+            sort_orbitals_according_to_energies(hamiltonian, ibzwfs, mom=mom)
+            if mom is not None:
+                if not mom.update_numbers:
+                    mom.numbers = np.array(self.initial_occupation_numbers)
+            else:
+                for i, wfs in enumerate(ibzwfs):
+                    wfs._occ_n = self.initial_occupation_numbers[i]
 
         # put this back to zero
         self.iter = 0
@@ -337,16 +408,16 @@ class DirOptLCAO(LCAOEigensolver):
 
         # print('self.beta')
         # print(beta0)
+        if not self.precond:
+            self.hess = [self.get_approx_analytical_hessian(
+                wfs, ibzwfs.dtype, ind_up.a_ux[i])
+                for i, wfs in enumerate(ibzwfs)]
         prec = []
         # self.hess = []
 
         for i, wfs in enumerate(ibzwfs):
             w = ((2.0 / wfs.nspins) * wfs.weight) / (3.0 - wfs.nspins)
-            if not self.precond:  # only calculate approx. hessian once
-                self.hess = self.get_approx_analytical_hessian(
-                    wfs, ibzwfs.dtype, ind_up.a_ux[i])
-            
-            hess = self.hess
+            hess = self.hess[i]
             
             # self.hess.append(hess)
 
@@ -395,20 +466,15 @@ class DirOptLCAO(LCAOEigensolver):
         return hess
 
     def initial_sort_orbitals(self, ibzwfs, occ_calc):
-        """ Sort the orbitals to avoid gaps in the occupations
-        """
+        """Sort orbitals and MOM numbers to remove occupation holes"""
+        self.initial_occupation_numbers = [wfs.occ_n.copy() for wfs in ibzwfs]
+        occ = occ_calc.occ
+        mom = occ if getattr(occ, 'name', None) == 'mom' else None
+        sort_orbitals_according_to_occ(ibzwfs, mom=mom)
 
-        # i removed any mom options for now
-
-        # we use these at the end 
-        self.initial_occupation_numbers = [wfs.occ_n for wfs in ibzwfs]
-        sort_orbitals_according_to_occ(ibzwfs)
-
-    def initialize_mom_reference_orbitals(self, ibzwfs, density, occ_calc):
-        # Reinitialize the MOM reference orbitals
-        # after orthogonalization/localization
-        occ_name = getattr(occ_calc.occ, 'name', None)
-
-        if occ_name == 'mom':
-            wfs.occupations.initialize_reference_orbitals()
-            wfs.calculate_occupation_numbers(dens.fixed)
+    def initialize_mom_reference_orbitals(self, ibzwfs, nelectrons):
+        """Initialize MOM references after orthonormalization and sorting."""
+        occ = self.occ_calc.occ
+        if getattr(occ, 'name', None) == 'mom':
+            occ.initialize_reference_orbitals()
+            ibzwfs.calculate_occs(self.occ_calc, nelectrons)

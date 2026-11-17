@@ -363,7 +363,7 @@ class LCAOWaveFunctions(WaveFunctions, XP):
                                 psit_nR.data[:mynbands], self.q)
         return psit_nR.to_xp(self.xp)
 
-    def orthonormalize(self, work_array_nX = None, type='gramschmidt'):
+    def orthonormalize(self, work_array_nX=None, type='gramschmidt'):
         """ Orthonormalize """
         assert type == 'gramschmidt' or type == 'loewdin'
         # i don't know what this does

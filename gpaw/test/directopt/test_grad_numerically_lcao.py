@@ -102,7 +102,7 @@ def test_gradient_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
 
             analytical_results = [
                 der.get_analytical_derivatives(
-                    eigensolver, shuttle, what2calc='gradient')[0]
+                    eigensolver, shuttle, what2calc='gradient')
                 for der in num_ders]
 
             numerical_results = [
@@ -110,6 +110,8 @@ def test_gradient_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
                     eigensolver, shuttle, what2calc='gradient')[0]
                 for der in num_ders]
 
-            for x, *ys in zip(*analytical_results, *numerical_results):
-                assert np.array(ys).real == pytest.approx(x.real, abs=1.0e-2)
-                assert np.array(ys).imag == pytest.approx(x.imag, abs=1.0e-2)
+            for x, ys in zip(analytical_results, numerical_results):
+                for xx in x.a_ux:
+                    assert np.array(ys).real == pytest.approx(xx.real, abs=1.0e-2)
+                    assert np.array(ys).imag == pytest.approx(xx.imag, abs=1.0e-2)
+

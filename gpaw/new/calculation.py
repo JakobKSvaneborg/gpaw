@@ -144,9 +144,22 @@ class DFT:
         self.relpos_ac = self.pot_calc.relpos_ac
         self.energies = energies or DFTEnergies()
         self.forces_have_been_printed = False
+        self._initialize_occupation_calculator()
 
         if converge:
             self.converge()
+
+    def _initialize_occupation_calculator(self):
+        self.scf_loop.occ_calc.initialize(self)
+        self._update_occupation_parameters()
+
+    def _update_occupation_parameters(self):
+        """Keep stored MOM settings consistent with the calculator."""
+        occ_calc = self.scf_loop.occ_calc
+        if occ_calc.name == 'mom':
+            from gpaw.dft import Occupations
+
+            self.params.occupations = Occupations(occ_calc.todict())
 
     @classmethod
     def from_parameters(cls,
@@ -260,6 +273,8 @@ class DFT:
             self.energies = ctx.energies
             self.potential = ctx.potential
             yield ctx
+
+        self._update_occupation_parameters()
 
     @trace
     def converge(self,
@@ -588,6 +603,7 @@ class DFT:
         kwargs = {key: val for key, val in allargs.items() if val is not None}
 
         atoms = self.atoms
+        self._update_occupation_parameters()
         params = self.params
         log = self.log
 
@@ -625,6 +641,7 @@ class DFT:
         self.basis = basis_set
         self.scf_loop = scf_loop
         self.pot_calc = pot_calc
+        self._initialize_occupation_calculator()
 
         if 'occupations' in kwargs:
             dens = self.density
@@ -738,6 +755,7 @@ class DFT:
         from gpaw.new.lcao.ibzwfs import LCAOIBZWaveFunctions
         if not isinstance(self.ibzwfs, LCAOIBZWaveFunctions):
             raise ValueError
+        self._update_occupation_parameters()
         self.params.mode = Mode.from_param(mode)
         builder = self.params.dft_component_builder(
             self.atoms, log=self.log, comm=self.comm)
@@ -759,6 +777,7 @@ class DFT:
             grid=builder.grid,
             pw=builder.wf_desc,
             nbands=nbands)
+        self._initialize_occupation_calculator()
 
         self.results = {}
 
