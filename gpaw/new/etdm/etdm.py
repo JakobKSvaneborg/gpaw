@@ -175,10 +175,10 @@ class ETDM:
             #self.a_u = [shuttle['a_vec_u'][k].data for k, a in
             #            enumerate(shuttle['a_vec_u'])]
 
-        # Update the search direction using LBFGS
-        self.searchdir_algo.update(self.a_u,
-                                   gradient, precond=precond,
-                                   mode=self.mode)
+        # Use the previous accepted step when the reference is updated
+        self.searchdir_algo.update(
+            self.a_u, gradient, precond=precond,
+            displacement=self.a_u if self._update_ref else None)
 
         # Move parameters along the search direction
         self.move()

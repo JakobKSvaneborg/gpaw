@@ -48,7 +48,7 @@ class LBFGS:
         # Scaling factors for L-BFGS (1 / (y^T * s))
         self.rho = np.zeros(self.memory)
 
-    def update(self, a_cur, g_cur, *, displacement=None):
+    def update(self, a_cur, g_cur, *, precond=None, displacement=None):
         """
         Compute the next search direction using L-BFGS two-loop recursion.
 
@@ -58,6 +58,8 @@ class LBFGS:
             Current variables (parameters).
         g_cur : ndarray
             Current gradient of objective function.
+        precond : KArray, optional
+            Preconditioner applied to the gradient or initial Hessian.
         displacement : ndarray, optional
             Previous accepted step for reference is updated at each step.
             If not supplied, use the difference between current and previous
@@ -121,7 +123,8 @@ class LBFGS:
             if self.rho[m] < 0:
                 # BUG ALSO CHECK WITH NO SIC
                 self.__init__(memory=self.memory, p_key=self.p_key)
-                return self.update(a_cur, g_cur, precond)
+                return self.update(a_cur, g_cur, precond=precond,
+                                   displacement=displacement)
 
             # Step 4: Two-loop recursion to compute search direction
             q = g_cur.copy()
@@ -242,9 +245,13 @@ class LSR1:
         self.phi_k = np.zeros(shape=self.memory)
         self.phi_k.fill(1.0)  # FOR NOW DO NOT USE IT
 
-    def update(self, a_cur, g_cur, precond=None, mode='lcao'):
+    def update(self, a_cur, g_cur, *, precond=None, displacement=None):
         """
-        Compute the next search direction
+        Compute the next search direction.
+
+        displacement is the previous accepted step when the reference is
+        updated at each step.  Otherwise, use the difference between current
+        and previous variables.
         """
 
         # IS THIS OUTSIDE? ALWAYS DONE??
@@ -273,7 +280,8 @@ class LSR1:
             m = self.local_iter % self.memory
 
             # Store changes in variables (ds) and gradients (dy)
-            self.ds = a_cur - self.a_old
+            self.ds = (a_cur - self.a_old if displacement is None
+                       else displacement.copy())
             self.dy = g_cur - self.g_old
 
             # BY_K HAS TO BE DEFINED, IS IT A KARRAY? probably
