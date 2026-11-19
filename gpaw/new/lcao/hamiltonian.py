@@ -126,6 +126,10 @@ class LCAOHamiltonian(Hamiltonian):
                  basis: BasisFunctions):
         self.basis = basis
 
+    def move(self, relpos_ac) -> None:
+        """Update the Hamiltonian basis when atoms move"""
+        self.basis.set_positions(relpos_ac)
+
     def create_hamiltonian_matrix_calculator(self,
                                              potential,
                                              ) -> HamiltonianMatrixCalculator:

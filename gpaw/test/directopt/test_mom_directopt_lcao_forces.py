@@ -55,14 +55,22 @@ def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files, legacy_gpaw):
             assert (np.allclose(f_sn[spin], mom.numbers[spin]))
         assert e0 == pytest.approx(e1, abs=1e-2)
 
+    positions = atoms.positions.copy()
     E = []
     for i in [-1, 1]:
-        atoms, calc = restart('co.gpw', txt='-', legacy_gpaw=legacy_gpaw)
-        p = atoms.positions.copy()
+        p = positions.copy()
         p[0, 2] -= delta / 2. * i
         p[1, 2] += delta / 2. * i
         atoms.set_positions(p)
-        E.append(atoms.get_potential_energy())
+        energy = atoms.get_potential_energy()
+
+        # Restarting rebuilds the Hamiltonian and wave-function bases.
+        reference_atoms, _ = restart('co.gpw', txt='-',
+                                     legacy_gpaw=legacy_gpaw)
+        reference_atoms.set_positions(p)
+        reference_energy = reference_atoms.get_potential_energy()
+        assert energy == pytest.approx(reference_energy, abs=1e-5)
+        E.append(energy)
 
     f = np.sqrt(((F[1, :] - F[0, :])**2).sum()) * 0.5
     fnum = (E[0] - E[1]) / (2. * delta)     # central difference
