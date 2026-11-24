@@ -1,8 +1,6 @@
 """Scissors operator for LCAO."""
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import numpy as np
 from ase.units import Ha
 
@@ -14,7 +12,7 @@ from gpaw.new.symmetry import Symmetries
 
 
 def non_self_consistent_scissors_shift(
-        shifts: Sequence[tuple[float, float, int]],
+        shifts: dict[str, [float, float]],
         dft: DFT) -> np.ndarray:
     """Apply non self-consistent scissors shift.
 
@@ -40,9 +38,9 @@ def non_self_consistent_scissors_shift(
           dft)
     """
     ibzwfs = dft.ibzwfs
-    check_symmetries(ibzwfs.ibz.symmetries, shifts)
-    shifts = [(homo / Ha, lumo / Ha, natoms)
-              for homo, lumo, natoms in shifts]
+    check_symmetries(ibzwfs.ibz.symmetries, shifts, dft)
+    shifts = dict([(k, (homo / Ha, lumo / Ha))
+                  for k, (homo, lumo) in shifts.items()])
     matcalc = dft.scf_loop.hamiltonian.create_hamiltonian_matrix_calculator(
         dft.potential)
     matcalc = MyMatCalc(matcalc, shifts)
@@ -56,7 +54,8 @@ def non_self_consistent_scissors_shift(
 
 
 def check_symmetries(symmetries: Symmetries,
-                     shifts: Sequence[tuple[float, float, int]]) -> None:
+                     shifts: dict[str, [float, float]],
+                     dft: DFT) -> None:
     """Make sure shifts don't break any symmetries.
 
     >>> from gpaw.new.symmetry import create_symmetries_object
@@ -70,9 +69,9 @@ def check_symmetries(symmetries: Symmetries,
     but those atoms have different scissors shifts
     """
     b_sa = symmetries.atommap_sa
-    shift_a = []
-    for ho, lu, natoms in shifts:
-        shift_a += [(ho, lu)] * natoms
+    shift_a = [(0, 0)] * len(dft.atoms)
+    for tag, values in shifts.items():
+        shift_a[dft.atoms.get_tags() == tag] = values
     shift_a += [(0.0, 0.0)] * (b_sa.shape[1] - len(shift_a))
     for b_a in b_sa:
         for a, b in enumerate(b_a):
@@ -85,7 +84,7 @@ def check_symmetries(symmetries: Symmetries,
 class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __init__(self,
                  basis,
-                 shifts: Sequence[tuple[float, float, int]],
+                 shifts: dict[str, [float, float]],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
         check_symmetries(symmetries, shifts)
