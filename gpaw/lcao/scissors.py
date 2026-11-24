@@ -55,7 +55,7 @@ def non_self_consistent_scissors_shift(
 
 def check_symmetries(symmetries: Symmetries,
                      shifts: dict[str, [float, float]],
-                     dft: DFT) -> None:
+                     tags) -> None:
     """Make sure shifts don't break any symmetries.
 
     >>> from gpaw.new.symmetry import create_symmetries_object
@@ -69,13 +69,14 @@ def check_symmetries(symmetries: Symmetries,
     but those atoms have different scissors shifts
     """
     b_sa = symmetries.atommap_sa
-    shift_a = [(0, 0)] * len(dft.atoms)
+    shift_a = np.asarray([(0, 0)] * len(tags))
     for tag, values in shifts.items():
-        shift_a[dft.atoms.get_tags() == tag] = values
-    shift_a += [(0.0, 0.0)] * (b_sa.shape[1] - len(shift_a))
+        shift_a[tags == tag] = values
+    # shift_a += [(0, 0)] * (b_sa.shape[1] - len(shift_a))
     for b_a in b_sa:
         for a, b in enumerate(b_a):
-            if shift_a[a] != shift_a[b]:
+            print(shift_a[a], shift_a[b])
+            if not np.allclose(shift_a[a], shift_a[b]):
                 raise ValueError(f'A symmetry maps atom {a} onto atom {b},\n'
                                  'but those atoms have different '
                                  'scissors shifts')
@@ -84,14 +85,15 @@ def check_symmetries(symmetries: Symmetries,
 class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __init__(self,
                  basis,
-                 shifts: dict[str, [float, float]],
+                 shifts: dict[Any, (float, float)],
+                 tags: list[Any],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
-        check_symmetries(symmetries, shifts)
+        check_symmetries(symmetries, shifts, tags)
         super().__init__(basis)
-        self.shifts = []
-        for homo, lumo, natoms in shifts:
-            self.shifts.append((homo / Ha, lumo / Ha, natoms))
+        self.shifts = dict([(k, (homo / Ha, lumo / Ha))
+                           for k, (homo, lumo) in shifts.items()])
+        self.tags = tags
 
     def iterate(self,
                 ibzwfs,
@@ -114,25 +116,32 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
                  weight_n,
                  matrix_calculator):
         super().iterate1(wfs, weight_n,
-                         MyMatCalc(matrix_calculator, self.shifts))
+                         MyMatCalc(matrix_calculator, self.shifts, self.tags))
 
     def __repr__(self):
         txt = DirectLCAO.__repr__(self)
         txt += '\n    Scissors operators:\n'
         a1 = 0
+        # XXX Change this
+        for tag, (homo, lumo) in self.shifts.items():
+            txt += (f'      Atoms tagged: {tag}: '
+                    f'VB: {homo * Ha:+.3f} eV, '
+                    f'CB: {lumo * Ha:+.3f} eV\n')
+        """
         for homo, lumo, natoms in self.shifts:
             a2 = a1 + natoms
             txt += (f'      Atoms {a1}-{a2 - 1}: '
                     f'VB: {homo * Ha:+.3f} eV, '
                     f'CB: {lumo * Ha:+.3f} eV\n')
             a1 = a2
+        """
         return txt
 
-
 class MyMatCalc:
-    def __init__(self, matcalc, shifts):
+    def __init__(self, matcalc, shifts, tags):
         self.matcalc = matcalc
         self.shifts = shifts
+        self.tags = tags
 
     def calculate_matrix(self, wfs):
         H_MM = self.matcalc.calculate_matrix(wfs)
@@ -207,7 +216,14 @@ class MyMatCalc:
 
         M1 = 0
         a1 = 0
-        for homo, lumo, natoms in self.shifts:
+
+        # XXX Issue might be here
+        old_shifts = np.asarray([(0,0,0)] * len(self.tags))
+        for tag, (homo, lumo) in self.shifts.items():
+            mask = self.tags
+            old_shifts[mask] = (homo, lumo, 1)
+
+        for homo, lumo, natoms in old_shifts:
             a2 = a1 + natoms
             M2 = M1 + sum(setup.nao for setup in wfs.setups[a1:a2])
             A_Mm = Matrix(M, M2 - M1, dtype=Z_MM.dtype, dist=dist)
