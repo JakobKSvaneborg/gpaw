@@ -13,7 +13,7 @@ from gpaw.new.symmetry import Symmetries
 
 
 def non_self_consistent_scissors_shift(
-        shifts: dict[Any, (float, float)],
+        shifts: dict[Any, [float, float]],
         dft: DFT) -> np.ndarray:
     """Apply non self-consistent scissors shift.
 
@@ -54,7 +54,7 @@ def non_self_consistent_scissors_shift(
 
 
 def check_symmetries(symmetries: Symmetries,
-                     shifts: dict[Any, (float, float)],
+                     shifts: dict[Any, [float, float]],
                      tags) -> None:
     """Make sure shifts don't break any symmetries.
 
@@ -83,7 +83,7 @@ def check_symmetries(symmetries: Symmetries,
 class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __init__(self,
                  basis,
-                 shifts: dict[Any, (float, float)],
+                 shifts: dict[Any, [float, float]],
                  tags: list[Any],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
