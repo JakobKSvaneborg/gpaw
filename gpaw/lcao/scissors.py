@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 from ase.units import Ha
+from typing import Any
 
 from gpaw.core.matrix import Matrix
 from gpaw.dft import DFT
@@ -38,12 +39,12 @@ def non_self_consistent_scissors_shift(
           dft)
     """
     ibzwfs = dft.ibzwfs
-    check_symmetries(ibzwfs.ibz.symmetries, shifts, dft)
+    check_symmetries(ibzwfs.ibz.symmetries, shifts, dft.atoms.get_tags())
     shifts = dict([(k, (homo / Ha, lumo / Ha))
                   for k, (homo, lumo) in shifts.items()])
     matcalc = dft.scf_loop.hamiltonian.create_hamiltonian_matrix_calculator(
         dft.potential)
-    matcalc = MyMatCalc(matcalc, shifts)
+    matcalc = MyMatCalc(matcalc, shifts, dft.atoms.get_tags())
     eig_skn = np.zeros((ibzwfs.nspins, len(ibzwfs.ibz), ibzwfs.nbands))
     for wfs in ibzwfs:
         H_MM = matcalc.calculate_matrix(wfs)
@@ -71,11 +72,10 @@ def check_symmetries(symmetries: Symmetries,
     b_sa = symmetries.atommap_sa
     shift_a = np.asarray([(0, 0)] * len(tags))
     for tag, values in shifts.items():
-        shift_a[tags == tag] = values
+        shift_a[tags.astype(str) == tag] = values
     # shift_a += [(0, 0)] * (b_sa.shape[1] - len(shift_a))
     for b_a in b_sa:
         for a, b in enumerate(b_a):
-            print(shift_a[a], shift_a[b])
             if not np.allclose(shift_a[a], shift_a[b]):
                 raise ValueError(f'A symmetry maps atom {a} onto atom {b},\n'
                                  'but those atoms have different '
@@ -121,21 +121,12 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __repr__(self):
         txt = DirectLCAO.__repr__(self)
         txt += '\n    Scissors operators:\n'
-        a1 = 0
-        # XXX Change this
         for tag, (homo, lumo) in self.shifts.items():
             txt += (f'      Atoms tagged: {tag}: '
                     f'VB: {homo * Ha:+.3f} eV, '
                     f'CB: {lumo * Ha:+.3f} eV\n')
-        """
-        for homo, lumo, natoms in self.shifts:
-            a2 = a1 + natoms
-            txt += (f'      Atoms {a1}-{a2 - 1}: '
-                    f'VB: {homo * Ha:+.3f} eV, '
-                    f'CB: {lumo * Ha:+.3f} eV\n')
-            a1 = a2
-        """
         return txt
+
 
 class MyMatCalc:
     def __init__(self, matcalc, shifts, tags):
@@ -155,6 +146,8 @@ class MyMatCalc:
         return H_MM
 
     def add_scissors(self, wfs, H_MM, nocc):
+        # XXX Change this to be inline with parallel implementation
+        # And update test and docs
         ''' Serial implementation for readability:
         C_nM = wfs.C_nM.data
         S_MM = wfs.S_MM.data
@@ -214,25 +207,20 @@ class MyMatCalc:
 
         n = Q_nM.shape[0]
 
-        M1 = 0
-        a1 = 0
+        nao_a = np.array([setup.nao for setup in wfs.setups])
+        a_M = np.repeat(np.arange(len(nao_a)), nao_a)
+        tags_a = np.asarray(self.tags).astype(str)
+        tag_M = tags_a[a_M]
 
-        # XXX Issue might be here
-        # Something weird is going on here
-        old_shifts = np.asarray([(0,0,1)] * len(self.tags))
         for tag, (homo, lumo) in self.shifts.items():
-            mask = self.tags
-            print(mask)
-            old_shifts[mask] = (homo, lumo, 1)
+            M_m = np.flatnonzero(tag_M == tag)
+            if len(M_m) == 0:
+                continue
 
-        print(old_shifts)
-        for homo, lumo, natoms in old_shifts:
-            a2 = a1 + natoms
-            M2 = M1 + sum(setup.nao for setup in wfs.setups[a1:a2])
-            A_Mm = Matrix(M, M2 - M1, dtype=Z_MM.dtype, dist=dist)
-            A_Mm.data[:] = Z_MM.data[:, M1:M2]
-            Q_nm = Matrix(n, M2 - M1, dtype=Q_nM.dtype, dist=dist)
-            Q_nm.data[:] = Q_nM.data[:, M1:M2]
+            A_Mm = Matrix(M, len(M_m), dtype=Z_MM.dtype, dist=dist)
+            A_Mm.data[:] = Z_MM.data[:, M_m]
+            Q_nm = Matrix(n, len(M_m), dtype=Q_nM.dtype, dist=dist)
+            Q_nm.data[:] = Q_nM.data[:, M_m]
 
             Q2_nm = Q_nm.copy()
             Q2_nm.complex_conjugate()
@@ -242,8 +230,5 @@ class MyMatCalc:
             R_mm.add_to_diagonal(lumo)
             B_mM = R_mm.multiply(A_Mm, opb='C')
             A_Mm.multiply(B_mM, beta=1.0, out=H_MM)
-
-            a1 = a2
-            M1 = M2
 
         return H_MM
