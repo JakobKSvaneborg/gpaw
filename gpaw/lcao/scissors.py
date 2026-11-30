@@ -13,7 +13,7 @@ from gpaw.new.symmetry import Symmetries
 
 
 def non_self_consistent_scissors_shift(
-        shifts: dict[str, [float, float]],
+        shifts: dict[Any, (float, float)],
         dft: DFT) -> np.ndarray:
     """Apply non self-consistent scissors shift.
 
@@ -23,19 +23,18 @@ def non_self_consistent_scissors_shift(
 
     shaped ndarray in eV units.
 
-    The *shifts* are given as a sequence of tuples
+    The *shifts* are given as a dictonary of tuples where the
+    key is the same as the tag of the atoms to be affected
     (energy shifts in eV)::
 
-        [(<shift for occupied states>,
-          <shift for unoccupied states>,
-          <number of atoms>),
-         ...]
+        {'tag0': (<shift for occupied states>,
+          <shift for unoccupied states>),
+         ...}
 
-    Here we open a gap for states on atoms with indices 3, 4 and 5::
+    Here we open a gap for states on atoms with tag "1"::
 
       eig_skM = non_self_consistent_scissors_shift(
-          [(0.0, 0.0, 3),
-           (-0.5, 0.5, 3)],
+          {'1': (-0.5, 0.5)}
           dft)
     """
     ibzwfs = dft.ibzwfs
@@ -55,7 +54,7 @@ def non_self_consistent_scissors_shift(
 
 
 def check_symmetries(symmetries: Symmetries,
-                     shifts: dict[str, [float, float]],
+                     shifts: dict[Any, (float, float)],
                      tags) -> None:
     """Make sure shifts don't break any symmetries.
 
