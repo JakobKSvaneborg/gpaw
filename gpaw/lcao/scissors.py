@@ -218,11 +218,14 @@ class MyMatCalc:
         a1 = 0
 
         # XXX Issue might be here
-        old_shifts = np.asarray([(0,0,0)] * len(self.tags))
+        # Something weird is going on here
+        old_shifts = np.asarray([(0,0,1)] * len(self.tags))
         for tag, (homo, lumo) in self.shifts.items():
             mask = self.tags
+            print(mask)
             old_shifts[mask] = (homo, lumo, 1)
 
+        print(old_shifts)
         for homo, lumo, natoms in old_shifts:
             a2 = a1 + natoms
             M2 = M1 + sum(setup.nao for setup in wfs.setups[a1:a2])
