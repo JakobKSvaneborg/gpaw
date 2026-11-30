@@ -39,7 +39,7 @@ def non_self_consistent_scissors_shift(
     """
     ibzwfs = dft.ibzwfs
     check_symmetries(ibzwfs.ibz.symmetries, shifts, dft.atoms.get_tags())
-    shifts = dict([(k, (homo / Ha, lumo / Ha))
+    shifts = dict([(k, [homo / Ha, lumo / Ha])
                   for k, (homo, lumo) in shifts.items()])
     matcalc = dft.scf_loop.hamiltonian.create_hamiltonian_matrix_calculator(
         dft.potential)
@@ -89,7 +89,7 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
         """Scissors-operator eigensolver."""
         check_symmetries(symmetries, shifts, tags)
         super().__init__(basis)
-        self.shifts = dict([(k, (homo / Ha, lumo / Ha))
+        self.shifts = dict([(k, [homo / Ha, lumo / Ha])
                            for k, (homo, lumo) in shifts.items()])
         self.tags = tags
 
