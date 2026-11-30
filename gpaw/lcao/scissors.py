@@ -72,7 +72,6 @@ def check_symmetries(symmetries: Symmetries,
     shift_a = np.asarray([(0, 0)] * len(tags))
     for tag, values in shifts.items():
         shift_a[tags.astype(str) == tag] = values
-    # shift_a += [(0, 0)] * (b_sa.shape[1] - len(shift_a))
     for b_a in b_sa:
         for a, b in enumerate(b_a):
             if not np.allclose(shift_a[a], shift_a[b]):
@@ -145,8 +144,6 @@ class MyMatCalc:
         return H_MM
 
     def add_scissors(self, wfs, H_MM, nocc):
-        # XXX Change this to be inline with parallel implementation
-        # And update test and docs
         ''' Serial implementation for readability:
         C_nM = wfs.C_nM.data
         S_MM = wfs.S_MM.data
@@ -160,16 +157,19 @@ class MyMatCalc:
         A_nM = C_nM[:nocc].conj() @ Z_MM
         R_MM = A_nM.conj().T @ A_nM
 
-        M1 = 0
-        a1 = 0
-        for homo, lumo, natoms in self.shifts:
-            a2 = a1 + natoms
-            M2 = M1 + sum(setup.nao for setup in wfs.setups[a1:a2])
-            H_MM.data += Z_MM[:, M1:M2] @ \
-                ((homo - lumo) * R_MM[M1:M2, M1:M2] + np.eye(M2 - M1) * lumo) \
-                @ Z_MM.conj().T[M1:M2, :]
-            a1 = a2
-            M1 = M2
+        nao_a = np.array([setup.nao for setup in wfs.setups])
+        a_M = np.repeat(np.arange(len(nao_a)), nao_a)
+        tags_a = np.asarray(self.tags).astype(str)
+        tag_M = tags_a[a_M]
+
+        for tag, (homo, lumo) in self.shifts.items():
+            M_m = np.flatnonzero(tag_M == tag)
+            if len(M_m) == 0:
+                continue
+
+            H_MM.data += Z_MM[:, M_m] @ \
+                ((homo - lumo) * R_MM[M_m, M_m] + np.eye(len(M_m) * lumo) \
+                @ Z_MM.conj().T[M_m, :]
 
         return H_MM
         '''
