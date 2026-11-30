@@ -71,7 +71,7 @@ def check_symmetries(symmetries: Symmetries,
     b_sa = symmetries.atommap_sa
     shift_a = np.asarray([(0, 0)] * len(tags))
     for tag, values in shifts.items():
-        shift_a[tags.astype(str) == tag] = values
+        shift_a[tags.astype(str) == str(tag)] = values
     for b_a in b_sa:
         for a, b in enumerate(b_a):
             if not np.allclose(shift_a[a], shift_a[b]):
@@ -212,7 +212,7 @@ class MyMatCalc:
         tag_M = tags_a[a_M]
 
         for tag, (homo, lumo) in self.shifts.items():
-            M_m = np.flatnonzero(tag_M == tag)
+            M_m = np.flatnonzero(tag_M == str(tag))
             if len(M_m) == 0:
                 continue
 

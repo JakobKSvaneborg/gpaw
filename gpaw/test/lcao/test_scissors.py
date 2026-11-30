@@ -18,7 +18,7 @@ def test_scissors():
     h2.calc = GPAW(mode='lcao',
                    basis='sz(dzp)',
                    eigensolver={'name': 'scissors',
-                                'shifts': {'0': (-d, d)}},
+                                'shifts': {0: (-d, d)}},
                    symmetry='off',
                    parallel={'domain': 1,
                              'band': world.size,
