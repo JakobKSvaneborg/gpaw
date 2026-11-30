@@ -402,10 +402,7 @@ class LCAOEigensolver(Eigensolver):
 class HybridLCAOEigensolver(LCAOEigensolver):
     def build_lcao(self, basis, atoms, symmetries):
         from gpaw.new.lcao.hybrids import HybridLCAOEigensolver as HLCAOES
-        cell_cv = atoms.cell
-        relpos_ac = atoms.get_positions()
-
-        return HLCAOES(basis, relpos_ac, cell_cv)
+        return HLCAOES(basis)
 
 
 class Scissors(LCAOEigensolver):
