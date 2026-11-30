@@ -9,15 +9,16 @@ from gpaw.spinorbit import soc_eigenstates
 
 def test_scissors():
     """Opens gap in one of two isolated H2 moleculs."""
-    h2 = Atoms('2H2', [[0, 0, 0], [0, 0, 0.74],
-                       [4, 0, 0], [4, 0, 0.74]],
-                tags=[0, 0, 1, 1])
+    h2 = Atoms('2H2',
+               [[0, 0, 0], [0, 0, 0.74],
+                [4, 0, 0], [4, 0, 0.74]],
+               tags=[0, 0, 1, 1])
     h2.center(vacuum=3.0)
     d = 1.0
     h2.calc = GPAW(mode='lcao',
                    basis='sz(dzp)',
                    eigensolver={'name': 'scissors',
-                       'shifts': {'0': (-d, d)}},
+                                'shifts': {'0': (-d, d)}},
                    symmetry='off',
                    parallel={'domain': 1,
                              'band': world.size,
