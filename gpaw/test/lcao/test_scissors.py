@@ -10,13 +10,14 @@ from gpaw.spinorbit import soc_eigenstates
 def test_scissors():
     """Opens gap in one of two isolated H2 moleculs."""
     h2 = Atoms('2H2', [[0, 0, 0], [0, 0, 0.74],
-                       [4, 0, 0], [4, 0, 0.74]])
+                       [4, 0, 0], [4, 0, 0.74]],
+                tags=[0, 0, 1, 1])
     h2.center(vacuum=3.0)
     d = 1.0
     h2.calc = GPAW(mode='lcao',
                    basis='sz(dzp)',
                    eigensolver={'name': 'scissors',
-                                'shifts': [(-d, d, 2)]},
+                       'shifts': {'0': (-d, d)}},
                    symmetry='off',
                    parallel={'domain': 1,
                              'band': world.size,
@@ -31,7 +32,7 @@ def test_scissors():
     assert iv - iii == pytest.approx(d, abs=0.01)
 
     # Non self-consistent:
-    eigs2 = nsc_shift([(-d, d, 2)], h2.calc.dft)[0, 0]
+    eigs2 = nsc_shift({'0': (-d, d)}, h2.calc.dft)[0, 0]
     assert eigs2 == pytest.approx(eigs1)
 
     # Check also fixed-density calculations:
