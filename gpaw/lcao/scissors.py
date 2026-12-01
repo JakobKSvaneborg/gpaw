@@ -62,7 +62,7 @@ def check_symmetries(symmetries: Symmetries,
     >>> from ase import Atoms
     >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)], cell=[3]*3, tags=[0, 1])
     >>> sym = create_symmetries_object(atoms)
-    >>> check_symmetries(sym, {0: (1.0, 1.0)}, atoms.get_tags())
+    >>> check_symmetries(sym, {0: [1.0, 1.0]}, atoms.get_tags())
     Traceback (most recent call last):
         ...
     ValueError: A symmetry maps atom 0 onto atom 1,
