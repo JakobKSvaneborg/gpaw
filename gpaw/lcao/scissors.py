@@ -60,8 +60,7 @@ def check_symmetries(symmetries: Symmetries,
 
     >>> from gpaw.new.symmetry import create_symmetries_object
     >>> from ase import Atoms
-    >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)],
-    >>>               cell=[3, 3, 3], tags=[0, 1])
+    >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)], cell=[3]*3, tags=[0, 1])
     >>> sym = create_symmetries_object(atoms)
     >>> check_symmetries(sym, {0: (1.0, 1.0)}, atoms.get_tags())
     Traceback (most recent call last):
