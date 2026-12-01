@@ -27,14 +27,14 @@ def non_self_consistent_scissors_shift(
     key is the same as the tag of the atoms to be affected
     (energy shifts in eV)::
 
-        {'tag0': (<shift for occupied states>,
+        {0: (<shift for occupied states>,
           <shift for unoccupied states>),
          ...}
 
-    Here we open a gap for states on atoms with tag "1"::
+    Here we open a gap for states on atoms with tag 1::
 
       eig_skM = non_self_consistent_scissors_shift(
-          {'1': (-0.5, 0.5)}
+          {1: (-0.5, 0.5)}
           dft)
     """
     ibzwfs = dft.ibzwfs
@@ -60,9 +60,9 @@ def check_symmetries(symmetries: Symmetries,
 
     >>> from gpaw.new.symmetry import create_symmetries_object
     >>> from ase import Atoms
-    >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)], cell=[3, 3, 3])
+    >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)], cell=[3, 3, 3], tags=[0, 1])
     >>> sym = create_symmetries_object(atoms)
-    >>> check_symmetries(sym, [(1.0, 1.0, 1)])
+    >>> check_symmetries(sym, {0: (1.0, 1.0)}, atoms.get_tags())
     Traceback (most recent call last):
         ...
     ValueError: A symmetry maps atom 0 onto atom 1,
