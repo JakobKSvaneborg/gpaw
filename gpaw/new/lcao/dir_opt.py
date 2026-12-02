@@ -21,6 +21,7 @@ class DirOptLCAO(LCAOEigensolver):
                  occ_calc,
                  mixer,
                  representation='sparse',
+                 update_ref_orbitals_counter=20,
                  matrix_exp='pade-approx',
                  searchdir_algo='l-bfgs-p',
                  linesearch_algo={'name': 'max-step',
@@ -69,6 +70,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.name = 'etdm-lcao'
         self.representation = representation
         self.matrix_exp = matrix_exp
+        self.update_ref_orbitals_counter = update_ref_orbitals_counter
         self.searchdir_algo = searchdir_algo
         if isinstance(searchdir_algo, dict):
             self.searchdir_algo_name = searchdir_algo['name']
@@ -79,7 +81,6 @@ class DirOptLCAO(LCAOEigensolver):
         self.log = None
         self.linesearch_algo = linesearch_algo
         self.iter = 0
-        self.update_ref_orbitals_counter = 20
         self.excited_state = excited_state
         self.ortho = 'gramschmidt'
         # This should be true if the excited state is false
@@ -204,21 +205,6 @@ class DirOptLCAO(LCAOEigensolver):
         else:
             shuttle['a_vec_u'] = self.objfunc._a_vec_u
 
-        # If first iteration or the reference orbitals have been updated
-        # calculate energy and gradient here
-        # if self.iter == 1:
-        #     self.etdm._energy, self.etdm._gradient = \
-        #         self.objfunc._calc_energy_and_gradient(shuttle)
-        #     self.old_gradient = None
-        # else:
-        #     self.etdm._gradient = self.old_gradient
-
-        # print('grad before')
-        # print(self.etdm._gradient[0,:10])
-
-        # Update reference orbitals
-        # if self.excited_state:
-            # print(ibzwfs.get_all_eigs_and_occs()[1])
         self.update_ref_orbitals(ibzwfs)
 
         if self.iter == 1:
@@ -230,8 +216,6 @@ class DirOptLCAO(LCAOEigensolver):
         if not self.precond or self.searchdir_algo_name == 'l-bfgs-p':
             self.prec = self.get_preconditioner(ibzwfs, self.ind_up)
             self.precond = True
-        # print('precond')
-        # print(self.prec[0,:10])
 
         # One step of etdm
         self.etdm.one_iteration(shuttle, precond=self.prec)
@@ -240,10 +224,6 @@ class DirOptLCAO(LCAOEigensolver):
         self.etdm._gradient = None
         self.etdm.gradient = shuttle
         self.old_gradient = self.etdm.gradient
-
-        # print('grad after')
-        # print(self.etdm.gradient[0,:10])
-        # print(self.etdm._gradient[0,:10])
 
         self.iter += 1
 
@@ -339,7 +319,7 @@ class DirOptLCAO(LCAOEigensolver):
             self.update_to_canonical_orbitals(
                 wfs, hamiltonian, self.potential, update_orb_to_canonical=True)
         nelectrons = (self.density.nvalence - self.density.charge +
-                     pot_calc.charge)
+                      pot_calc.charge)
         ibzwfs.calculate_occs(self.occ_calc, nelectrons)
         sort_orbitals_according_to_occ(ibzwfs, mom=mom)
         self.update_ref_orbitals(ibzwfs, force=True)
