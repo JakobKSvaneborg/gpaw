@@ -73,7 +73,7 @@ class DirectOptimizationLcao(Eigensolver):
             basis,
             representation=self.representation,
             matrix_exp=self.matrix_exp,
-            searchdir_algo_name=self.searchdir_algo,
+            searchdir_algo=self.searchdir_algo,
             occ_calc=occ_calc,
             mixer=mixer,
             linesearch_algo=self.linesearch_algo,

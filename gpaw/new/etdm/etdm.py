@@ -22,7 +22,7 @@ class ETDM:
         maxiter=100,
         tolerance=5.0e-4,
         update_ref=False,
-        searchdir_algo_name='l-bfgs',
+        searchdir_algo='l-bfgs',
         mode='lcao',
         linesearch_algo={'name': 'max-step',
                                  'max_step': 0.25}
@@ -45,7 +45,7 @@ class ETDM:
             Determines how the iterative update is applied:
                 - True:    C_{j+1} = C_j exp(A_j)
                 - False:   C_{j+1} = C_0 exp(sum_{0}^{j} A_j)
-        searchdir_algo_name: str
+        searchdir_algo: str or dict
                 Search direction algorithm. Can be one of the algorithms
                 available in searchdir.py:
                 'l-bfgs': Limited-memory BFGS
@@ -53,7 +53,7 @@ class ETDM:
                     in :doi:`10.1016/j.cpc.2021.108047`
                 'LSR1': limited-memory SR1 algorithm presented in
                     :doi:`10.1021/acs.jctc.0c00597`
-                Defaults to 'l-bfgs'.
+                Defaults to 'l-bfgs'. Can be a dictiornary if one specifies the memory
         linesearch_algo: dict
                 Line search algorithm, only max step is implemented.
                 'max-step': The quasi-Newton step is scaled if it exceeds a
@@ -73,26 +73,25 @@ class ETDM:
         # `searchdir_algo` keeps track of the search direction `p_u`
         # and performs the quasi-Newton update.
 
-        def searchdir_algo_type(name):
-            if name == 'l-bfgs-p':
-                return LBFGS(p_key=True)
-            elif name == 'l-bfgs':
-                return LBFGS(p_key=False)
-            elif name == 'LSR1' or name == 'LSR1P':
-                return LSR1()
+        def searchdir_algo_type(searchdir):
+            if isinstance(searchdir, dict):
+                name = searchdir['name']
+                if name == 'l-bfgs-p':
+                    return LBFGS(p_key=True, memory=searchdir['memory'])
+                elif name == 'l-bfgs':
+                    return LBFGS(p_key=False, memory=searchdir['memory'])
+                elif name == 'LSR1' or name == 'LSR1P':
+                    return LSR1(memory=searchdir['memory'])
+            else:
+                name = searchdir
+                if name == 'l-bfgs-p':
+                    return LBFGS(p_key=True)
+                elif name == 'l-bfgs':
+                    return LBFGS(p_key=False)
+                elif name == 'LSR1' or name == 'LSR1P':
+                    return LSR1()
 
-        self.searchdir_algo = searchdir_algo_type(searchdir_algo_name)
-
-        # if searchdir_algo_name == 'l-bfgs-p':
-        #    self.searchdir_algo = LBFGS(p_key=True)
-        # elif searchdir_algo_name == 'l-bfgs':
-        #    self.searchdir_algo = LBFGS(p_key=False)
-        # elif searchdir_algo_name == 'LSR1' or searchdir_algo_name == 'LSR1P':
-        #    self.searchdir_algo = LSR1()
-
-        # array_shape=a_u_init.shape,
-        # dtype=objfunc._dtype,
-        # kpt_comm=objfunc.kpt_comm)
+        self.searchdir_algo = searchdir_algo_type(searchdir_algo)
 
         self.iter = 0                   # Iteration counter
         self._tolerance = tolerance     # Convergence threshold

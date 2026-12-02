@@ -22,7 +22,7 @@ class DirOptLCAO(LCAOEigensolver):
                  mixer,
                  representation='sparse',
                  matrix_exp='pade-approx',
-                 searchdir_algo_name='l-bfgs-p',
+                 searchdir_algo='l-bfgs-p',
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
                  excited_state=False
@@ -47,7 +47,7 @@ class DirOptLCAO(LCAOEigensolver):
                 matrix for the exponential transformation.
                 Can be one of 'pade-approx' or 'egdecomp'
                 Defaults to 'pade-approx'.
-            searchdir_algo_name: str
+            searchdir_algo: str
                 Search direction algorithm. Can be one of the algorithms
                 available in searchdir.py:
                 'l-bfgs': Limited-memory BFGS
@@ -69,7 +69,11 @@ class DirOptLCAO(LCAOEigensolver):
         self.name = 'etdm-lcao'
         self.representation = representation
         self.matrix_exp = matrix_exp
-        self.searchdir_algo_name = searchdir_algo_name
+        self.searchdir_algo = searchdir_algo
+        if isinstance(searchdir_algo, dict):
+            self.searchdir_algo_name = searchdir_algo['name']
+        else:
+            self.searchdir_algo_name = searchdir_algo
         self.occ_calc = occ_calc
         self.mixer = mixer
         self.log = None
@@ -164,7 +168,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.etdm = ETDM(self.objfunc, a_u_init,
                          mode='lcao',
                          update_ref=False,
-                         searchdir_algo_name=self.searchdir_algo_name,
+                         searchdir_algo=self.searchdir_algo,
                          linesearch_algo=self.linesearch_algo,
                          )
 
