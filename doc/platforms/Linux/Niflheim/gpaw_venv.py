@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Install gpaw on Niflheim in a virtual environment.
 
+See https://wiki.fysik.dtu.dk/Niflheim_users/Niflheim_Getting_Started/
+
 Also installs ase, ase-ext, spglib, sklearn and myqueue.
 """
 import argparse
@@ -21,7 +23,7 @@ fversion = 'cpython-313'
 nifllogin = [
     'slid',  # broadwell_el9 (xeon24el9)
     'vid',  # skylake_el9 (xeon40el9, sm3090el9)
-    'hrid',  # icelake_el9 (xeon56el9, a100el9)
+    'surt',  # icelake_el9 (xeon56el9, a100el9)
     'sara',  # saphirerapids_el9 (xeon32el9, h200el9)
     'fjorm']  # epyc9004_el9 (epyc96el9)
 
