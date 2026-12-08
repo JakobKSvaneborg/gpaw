@@ -23,7 +23,7 @@ class DirOptLCAO(LCAOEigensolver):
                  representation='sparse',
                  update_ref_orbitals_counter=20,
                  matrix_exp='pade-approx',
-                 searchdir_algo='l-bfgs-p',
+                 searchdir_algo=None,
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
                  excited_state=False
@@ -72,10 +72,17 @@ class DirOptLCAO(LCAOEigensolver):
         self.matrix_exp = matrix_exp
         self.update_ref_orbitals_counter = update_ref_orbitals_counter
         self.searchdir_algo = searchdir_algo
+
+        # determine search direction algorithm
         if isinstance(searchdir_algo, dict):
             self.searchdir_algo_name = searchdir_algo['name']
+        elif searchdir_algo is None and not excited_state:
+            self.searchdir_algo_name = 'l-bfgs-p'
+        elif searchdir_algo is None and excited_state:
+            self.searchdir_algo_name = 'LSR1P'
         else:
             self.searchdir_algo_name = searchdir_algo
+
         self.occ_calc = occ_calc
         self.mixer = mixer
         self.log = None
@@ -88,7 +95,6 @@ class DirOptLCAO(LCAOEigensolver):
 
         if self.excited_state:
             self.need_init_orbs = False
-            print('Excited state is true!!')
 
         super().__init__(basis)
 
@@ -161,9 +167,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.ind_up = KArray(self.ind_up, comm=self.objfunc.kpt_comm)
         a_u_init = KArray(a, comm=self.objfunc.kpt_comm)
 
-        # for excited states use LSR1
-        if self.excited_state:
-            self.searchdir_algo_name = 'LSR1P'
+
 
         # Initialize ETDM
         self.etdm = ETDM(self.objfunc, a_u_init,
