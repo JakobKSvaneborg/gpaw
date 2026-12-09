@@ -76,9 +76,9 @@ class DirOptLCAO(LCAOEigensolver):
         # determine search direction algorithm
         if isinstance(searchdir_algo, dict):
             self.searchdir_algo_name = searchdir_algo['name']
-        elif searchdir_algo is None and not excited_state:
+        elif searchdir_algo is None and excited_state is False:
             self.searchdir_algo_name = 'l-bfgs-p'
-        elif searchdir_algo is None and excited_state:
+        elif searchdir_algo is None and excited_state is True:
             self.searchdir_algo_name = 'LSR1P'
         else:
             self.searchdir_algo_name = searchdir_algo
