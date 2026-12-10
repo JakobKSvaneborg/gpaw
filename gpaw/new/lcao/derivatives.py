@@ -1,4 +1,8 @@
+from copy import copy
+
 import numpy as np
+
+from gpaw.new.etdm.etdm import KArray
 from gpaw.new.etdm.tools import random_a
 
 
@@ -16,23 +20,24 @@ class DerivativesNew:
 
         self.a_vec = []
         self.ind_up = []
-        for i, a in enumerate(egsolver.objfunc.a_vec_u):
-            self.a_vec.append(a)
-            self.ind_up.append(egsolver.objfunc.a_vec_u[i].ind_up)
-
-        if random_amat:
-            for i, a in enumerate(egsolver.objfunc.a_vec_u):
-                shape = a.data.shape
-                self.a_vec[i].data = random_a(shape, shuttle['ibzwfs'].dtype,
-                                              seed)
+        for a in egsolver.objfunc.a_vec_u:
+            rotation = copy(a)
+            if random_amat:
+                rotation.data = random_a(a.data.shape, a.dtype, seed)
+            else:
+                rotation.data = a.data.copy()
+            self.a_vec.append(rotation)
+            self.ind_up.append(rotation.ind_up)
 
         # reference orbitals
         self.c_ref = egsolver.ref_orbitals
 
-        # FIX
-        if update_c_ref:  # always true?
-            egsolver.objfunc.rotate_wfs(self.a_vec,
-                                        shuttle['ibzwfs'], self.c_ref)
+        if update_c_ref:
+            ibzwfs = shuttle['ibzwfs']
+            egsolver.objfunc.rotate_wfs(self.a_vec, ibzwfs, self.c_ref)
+            self.c_ref = [wfs.C_nM.copy() for wfs in ibzwfs]
+            for a in self.a_vec:
+                a.data = np.zeros_like(a.data)
 
     def get_analytical_derivatives(self,
                                    egsolver, shuttle,
@@ -46,27 +51,25 @@ class DerivativesNew:
 
         egsolver: eigensolver
         """
-        # update_objfunc
-        # objfunc_etdm._calc_energy_and_gradients
-
         assert what2calc in ['gradient', 'hessian']
 
-        # this needs to be updated to make the following functions work
-        # take chance to remove this function and pass arguments better
         shuttle['ref_orbitals'] = self.c_ref
         shuttle['a_vec_u'] = self.a_vec
 
         if what2calc == 'gradient':
-            # calculate analytical gradient
-            analytical_der = egsolver.etdm._calc_energy_and_gradient(
-                shuttle)[1]
+            objfunc = egsolver.objfunc
+            use_egdecomp = objfunc.use_egdecomp
+            objfunc.use_egdecomp = True
+            try:
+                analytical_der = objfunc._calc_energy_and_gradient(shuttle)[1]
+            finally:
+                objfunc.use_egdecomp = use_egdecomp
         else:
             # Calculate analytical approximation to hessian
-            # FIX
             ibzwfs = shuttle['ibzwfs']
             analytical_der = np.hstack([egsolver.get_approx_analytical_hessian(
-                wfs, wfs.dtype,
-                self.ind_up) for wfs in ibzwfs])
+                wfs, wfs.dtype, ind_up)
+                for wfs, ind_up in zip(ibzwfs, self.ind_up)])
 
             analytical_der = construct_real_hessian(analytical_der)
             analytical_der = np.diag(analytical_der)
@@ -85,40 +88,49 @@ class DerivativesNew:
         steps = [1.0, 1.0j] if shuttle['ibzwfs'].dtype == complex else [1.0]
         use_energy_or_gradient = {'gradient': 0, 'hessian': 1}
 
-        matrix_exp = egsolver.matrix_exp
+        objfunc = egsolver.objfunc
+        use_egdecomp = objfunc.use_egdecomp
+        is_hessian = what2calc == 'hessian'
+        a_vec = self.a_vec
 
         if what2calc == 'gradient':
-            numerical_der = [np.zeros_like(a.data) for a in self.a_vec]
+            numerical_der = [np.zeros_like(a.data) for a in a_vec]
         else:
             numerical_der = np.zeros(shape=(len(steps) * dim,
                                             len(steps) * dim))
-            # have to use exact gradient when Hessian is calculated
-            egsolver.matrix_exp = 'egdecomp'
+            # Use the full exponential even for the u-invar representation
+            a_vec = [copy(a) for a in a_vec]
+            for a in a_vec:
+                a.force_egdecomp = True
+                a.data = a.data.copy()
 
+        shuttle = shuttle.copy()
         shuttle['ref_orbitals'] = self.c_ref
+        shuttle['a_vec_u'] = a_vec
 
         row = 0
         f = use_energy_or_gradient[what2calc]
 
         for step in steps:
-            for u in range(len(self.a_vec)):
-                for i in range(len(self.a_vec[u].data)):
-                    a = self.a_vec[u].data[i]
+            for u, a in enumerate(a_vec):
+                data = a.data
+                for i, value in enumerate(data):
+                    displaced = data.copy()
+                    # The Hessian requires the exact orbital gradient
+                    objfunc.use_egdecomp = use_egdecomp or is_hessian
+                    try:
+                        displaced[i] = value + step * self.eps
+                        a.data = displaced
+                        fplus = objfunc._calc_energy_and_gradient(
+                            shuttle.copy())[f]
 
-                    a_vec_cop = self.a_vec[u].data.copy()
-                    self.a_vec[u]._rotation_mat = None
-
-                    self.a_vec[u].data[i] = a + step * self.eps
-                    shuttle['a_vec_u'] = self.a_vec
-                    fplus = egsolver.objfunc._calc_energy_and_gradient(
-                        shuttle.copy())[f]
-
-                    self.a_vec[u].data = a_vec_cop
-
-                    self.a_vec[u].data[i] = a - step * self.eps
-                    shuttle['a_vec_u'] = self.a_vec
-                    fminus = egsolver.objfunc._calc_energy_and_gradient(
-                        shuttle.copy())[f]
+                        displaced[i] = value - step * self.eps
+                        a.data = displaced
+                        fminus = objfunc._calc_energy_and_gradient(
+                            shuttle.copy())[f]
+                    finally:
+                        a.data = data
+                        objfunc.use_egdecomp = use_egdecomp
 
                     derf = apply_central_finite_difference_approx(
                         fplus, fminus, self.eps, what2calc)
@@ -129,10 +141,6 @@ class DerivativesNew:
                         numerical_der[row] = construct_real_hessian(derf)
 
                     row += 1
-                    self.a_vec[u].data[i] = a
-
-        if what2calc == 'hessian':
-            egsolver.matrix_exp = matrix_exp
 
         return numerical_der
 
@@ -143,12 +151,9 @@ def apply_central_finite_difference_approx(fplus, fminus, eps, what2calc):
         fplus = fplus.total_free
         fminus = fminus.total_free
 
-    # if isinstance(fplus, DFTEnergies) and isinstance(fminus, DFTEnergies):
-    #    assert (len(fplus._energies)) == (len(fminus._energies))
-    #    derf = np.stack([(fplus[k] - fminus[k]) * 0.5 / eps
-    #                     for k in fplus._energies.keys()])
-
-    if isinstance(fplus, np.ndarray) and isinstance(fminus, np.ndarray):
+    if isinstance(fplus, KArray) and isinstance(fminus, KArray):
+        derf = np.hstack((fplus - fminus).a_ux) * 0.5 / eps
+    elif isinstance(fplus, np.ndarray) and isinstance(fminus, np.ndarray):
         derf = (fplus - fminus) * 0.5 / eps
     elif isinstance(fplus, float) and isinstance(fminus, float):
         derf = (fplus - fminus) * 0.5 / eps

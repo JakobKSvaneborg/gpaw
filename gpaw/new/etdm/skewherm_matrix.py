@@ -66,6 +66,7 @@ class SkewHermitian:
         self._rotation_mat = None  # U = exp(A)
         self._representation = representation
         self.matrix_exp = matrix_exp
+        self.force_egdecomp = False
 
         self._ndim = ndim
         self._nocc = nocc
@@ -206,21 +207,20 @@ class SkewHermitian:
         elif self._rotation_mat is None:  # compute only once
             a_mat = vec2skewmat(self.data, self._ndim, self.ind_up, self.dtype)
 
-            if self._representation == 'u-invar':
+            if self._representation == 'u-invar' and not self.force_egdecomp:
                 # it only needs the upper right block of the A matrix
                 a_upp_r = a_mat[:self._nocc, -(self._ndim - self._nocc):]
                 self._rotation_mat = expm_ed_unit_inv(a_upp_r)
                 # they do not get calculated by expm_ed_unit_inv
                 self._evals, self._evecs = np.linalg.eigh(1.0j * a_mat)
 
-            else:
-                if self.matrix_exp == 'egdecomp':
-                    self._rotation_mat, self._evecs, self._evals = expm_ed(
-                        a_mat, evalevec=True)
-                elif self.matrix_exp == 'pade-approx':
-                    self._rotation_mat = np.ascontiguousarray(expm(a_mat))
-                    # they do not get calculated by expm
-                    self._evals, self._evecs = np.linalg.eigh(1.0j * a_mat)
+            elif self.force_egdecomp or self.matrix_exp == 'egdecomp':
+                self._rotation_mat, self._evecs, self._evals = expm_ed(
+                    a_mat, evalevec=True)
+            elif self.matrix_exp == 'pade-approx':
+                self._rotation_mat = np.ascontiguousarray(expm(a_mat))
+                # they do not get calculated by expm
+                self._evals, self._evecs = np.linalg.eigh(1.0j * a_mat)
 
         return self._rotation_mat
 

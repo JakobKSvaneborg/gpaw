@@ -7,8 +7,9 @@ from gpaw.new.lcao.derivatives import DerivativesNew
 
 
 @pytest.mark.parametrize('legacy_gpaw', [False])
+@pytest.mark.parametrize('eps', [1e-7, 1e-9])
 @pytest.mark.do
-def test_hess_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
+def test_hess_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw, eps):
     """
     Test complex numerical Hessian
     w.r.t rotation parameters in LCAO
@@ -26,7 +27,7 @@ def test_hess_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
 
     if legacy_gpaw:
 
-        numder = Derivatives(calc.wfs.eigensolver, calc.wfs)
+        numder = Derivatives(calc.wfs.eigensolver, calc.wfs, eps=eps)
 
         hess_n = numder.get_numerical_derivatives(
             calc.wfs.eigensolver,
@@ -58,7 +59,8 @@ def test_hess_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
         c_nm = {x: calc.wfs.kpt_u[x].C_nM.copy()
                 for x in range(len(calc.wfs.kpt_u))}
 
-        numder = Derivatives(calc.wfs.eigensolver, calc.wfs, c_ref=c_nm)
+        numder = Derivatives(calc.wfs.eigensolver, calc.wfs, c_ref=c_nm,
+                             eps=eps)
 
         hess_n = numder.get_numerical_derivatives(
             calc.wfs.eigensolver,
@@ -102,7 +104,7 @@ def test_hess_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
                                shuttle['hamiltonian'],
                                shuttle['pot_calc'])
 
-        numder = DerivativesNew(eigensolver, shuttle)
+        numder = DerivativesNew(eigensolver, shuttle, eps=eps)
 
         hess_n = numder.get_numerical_derivatives(
             eigensolver, shuttle,

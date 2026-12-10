@@ -100,14 +100,14 @@ def test_gradient_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
                                        seed=seed,
                                        update_c_ref=True) for seed in seeds]
 
-            analytical_results = [
-                der.get_analytical_derivatives(
-                    eigensolver, shuttle, what2calc='gradient')
-                for der in num_ders]
-
             numerical_results = [
                 der.get_numerical_derivatives(
                     eigensolver, shuttle, what2calc='gradient')[0]
+                for der in num_ders]
+
+            analytical_results = [
+                der.get_analytical_derivatives(
+                    eigensolver, shuttle, what2calc='gradient')
                 for der in num_ders]
 
             for x, ys in zip(analytical_results, numerical_results):

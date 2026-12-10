@@ -84,7 +84,7 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
                 h_unn.append(h_ij)
 
             else:
-                ind_up = self._a_vec_u[wfs.spin].ind_up
+                ind_up = a_vec_u[wfs.spin].ind_up
                 if self._representation == 'u-invar':
                     h_ij = h_ia
                 else:

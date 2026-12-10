@@ -170,24 +170,16 @@ class ObjectiveFunctionETDM(ABC):
 
         Parameters
         ----------
-        a_u : ndarray or list, optional
-            If provided, updates `_a_vec_u` with this new set of parameters
-            before calculating energy and gradient.
+        shuttle : dict
+            Calculation inputs, including the rotation vectors in `a_vec_u`.
 
         Returns
         -------
         energy : float
             Value of the objective function.
         gradient : ndarray
-            Gradient with respect to each independent parameter in `_a_vec_u`.
+            Gradient with respect to each independent parameter in `a_vec_u`.
         """
-        # If a new parameter vector is given,
-        # update the internal SkewHermitian objects
-        # if shuttle['a_vec_u'] is not None:
-        #     self._a_vec_u = shuttle['a_vec_u']
-        # else:
-        #     shuttle['a_vec_u'] = self._a_vec_u
-
         # Compute energy and Hamiltonian matrix elements
         energy, h_unn = self._calc_obf_value_and_matrix_elements(shuttle)
 
@@ -198,7 +190,7 @@ class ObjectiveFunctionETDM(ABC):
             gradient = KArray(
                 [
                     a.calc_gradient(h_nn - h_nn.T.conj())
-                    for (a, h_nn) in zip(self.a_vec_u, h_unn)
+                    for (a, h_nn) in zip(shuttle['a_vec_u'], h_unn)
                 ], comm=self.kpt_comm
             )
         else:
