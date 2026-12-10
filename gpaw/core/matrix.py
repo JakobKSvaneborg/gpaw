@@ -16,6 +16,9 @@ from gpaw.gpu import gpu_gemm
 from gpaw.gpu.diagonalization import suggest_diagonalizer
 from gpaw.mpi import MPIComm, _Communicator, serial_comm
 from gpaw.typing import Array1D, Array2D, ArrayLike1D, ArrayLike2D
+from gpaw.utilities import compiled_with_sl
+
+HAS_SCALAPACK = compiled_with_sl()
 
 _global_blacs_context_store: dict[tuple[_Communicator, int, int], int] = {}
 
@@ -154,7 +157,9 @@ class Matrix(XP):
         if data is None:
             self.data = self.xp.empty(dist.shape, self.dtype)
         else:
-            assert data.shape == dist.shape, (data.shape, dist.shape)
+            assert (data.shape == dist.shape or
+                    data.shape[0] == dist.shape[0] == 0), (data.shape,
+                                                           dist.shape)
             self.data = data
 
     def __repr__(self):
@@ -482,7 +487,8 @@ class Matrix(XP):
 
     def eighl(self,
               L: Matrix,
-              comm2: MPIComm = serial_comm) -> Array1D:
+              comm2: MPIComm = serial_comm,
+              parallel_size_limit=500) -> Array1D:
         """Solve generalized eigenvalue problem.
 
         With `H` being self, we solve for the eigenvectors `C` and the
@@ -511,8 +517,11 @@ class Matrix(XP):
         if comm2.rank == 0:
             LH = L.multiply(H)
             LH.multiply(L, opb='C', out=H)
-            r, c, b = suggest_blocking(M, comm.size)
-            eig_n = H.eigh(scalapack=(comm, r, c, b))
+            if M > parallel_size_limit:
+                r, c, b = suggest_blocking(M, comm.size)
+                eig_n = H.eigh(scalapack=(comm, r, c, b))
+            else:
+                eig_n = H.eigh()
             L.multiply(H, opa='C', opb='T', out=LH)
             H.data[:] = LH.data
         else:
@@ -557,6 +566,13 @@ class Matrix(XP):
             if dist.comm.rank == 0:
                 lower = self.xp.tri(M, k=-1, dtype=bool)
                 self.data.T[lower] = self.data[lower].conj()
+            return
+
+        if self.xp is cp or not HAS_SCALAPACK:
+            a = self.gather()
+            if a is not None:
+                a.tril2full()
+            self.scatter_from(a)
             return
 
         desc = dist.desc
@@ -812,12 +828,9 @@ class BLACSDistribution(MatrixDistribution):
         key = (comm, r, c)
         context = _global_blacs_context_store.get(key)
         if context is None:
-            try:
+            if HAS_SCALAPACK:
                 context = cgpaw.new_blacs_context(comm.get_c_object(),
                                                   c, r, 'C')
-            except AttributeError:
-                pass
-            else:
                 _global_blacs_context_store[key] = context
 
         self.simple = (c == 1 and
@@ -826,19 +839,19 @@ class BLACSDistribution(MatrixDistribution):
         self.all_data_on_rank_zero = (br == M and bc == N)
 
         if context is None:
-            assert c == 1
-            assert br == (M + r - 1) // r
-            n = N
-            m = min((comm.rank + 1) * br, M) - min(comm.rank * br, M)
+            i, j = divmod(comm.rank, c)
+            m = min((i + 1) * br, M) - min(i * br, M)
+            n = min((j + 1) * bc, N) - min(j * bc, N)
         else:
             n, m = cgpaw.get_blacs_local_shape(context, N, M, bc, br, 0, 0)
         if n < 0 or m < 0:
             n = m = 0
         self.shape = (m, n)
         lld = max(1, n)
-        if context is not None:
-            self.desc = np.array([1, context, N, M, bc, br, 0, 0, lld],
-                                 np.intc)
+        if context is None:
+            context = -1
+        self.desc = np.array([1, context, N, M, bc, br, 0, 0, lld],
+                             np.intc)
 
     def __str__(self):
         return ('BLACSDistribution(global={}, local={}, blocksize={})'
@@ -913,6 +926,9 @@ class BLACSDistribution(MatrixDistribution):
             self.comm, self.rows, self.columns, self.br, self.bc)
 
     def redist(self, other, m1data, m2data):
+        if not HAS_SCALAPACK:
+            super().redist(other, m1data, m2data)
+            return
         c = self.comm if self.comm.size > other.comm.size else other.comm
         M, N = self.full_shape
         d1 = create_distribution(M, N, c,

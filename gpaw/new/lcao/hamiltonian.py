@@ -131,7 +131,7 @@ class LCAOHamiltonian(Hamiltonian):
         self.basis.set_positions(relpos_ac)
 
     def create_hamiltonian_matrix_calculator(self,
-                                             potential,
+                                             potential
                                              ) -> HamiltonianMatrixCalculator:
         V_sxMM = [self.basis.calculate_potential_matrices(vt_R.data)
                   for vt_R in potential.vt_sR]
@@ -199,7 +199,7 @@ class LCAOKickHamiltonian(LCAOHamiltonian):
             self.dH_asii[a][:] = dH_ii
 
     def create_hamiltonian_matrix_calculator(self,
-                                             potential,
+                                             potential
                                              ) -> HamiltonianMatrixCalculator:
         # The supplied potential is ignored.
         # We are kicking with the potential stored by the init

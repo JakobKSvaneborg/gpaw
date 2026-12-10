@@ -149,6 +149,7 @@ class DFT:
         self.relpos_ac = self.pot_calc.relpos_ac
         self.energies = energies or DFTEnergies()
         self.forces_have_been_printed = False
+        self.force_calculation_time = 0.0
         self._initialize_occupation_calculator()
 
         if converge:
@@ -256,7 +257,7 @@ class DFT:
 
         self.results = {}
         self.forces_have_been_printed = False
-
+        self.force_calculation_time = 0.0
         return self
 
     @trace
@@ -350,8 +351,6 @@ class DFT:
     def calculate_forces(self):
         """Calculate atomic forces in eV / Angstrom."""
 
-        forcetimer = simpletimer()
-
         if 'forces' not in self.results:
             self._calculate_forces()
 
@@ -368,12 +367,15 @@ class DFT:
             comments=[f'{setup.symbol:2} {a:3}'
                       for a, setup in enumerate(self.setups)])
 
-        self.log(f'\nForce computation time: {forcetimer():.3f}  # s')
+        self.log(f'\nForce computation time: '
+                 f'{self.force_calculation_time:.3f}  # s')
         self.log.fd.flush()
 
         return F_av
 
     def _calculate_forces(self):
+        forcetimer = simpletimer()
+
         xc = self.pot_calc.xc
         assert not hasattr(xc.xc, 'setup_force_corrections')
 
@@ -420,6 +422,8 @@ class DFT:
         F_av = self.ibzwfs.ibz.symmetries.symmetrize_forces(F_av)
         self.comm.broadcast(F_av, 0)
         self.results['forces'] = F_av
+
+        self.force_calculation_time += forcetimer()
 
         return F_av
 
@@ -610,8 +614,10 @@ class DFT:
                eigensolver=None,
                mixer=None,
                occupations=None,
-               convergence=None) -> None:
+               convergence=None,
+               txt=None) -> None:
         from gpaw.dft import XC, Eigensolver, Mixer, Occupations
+        from gpaw.new.logger import Logger
 
         # build kwargs
         allargs = {'xc': xc, 'eigensolver': eigensolver,
@@ -622,6 +628,8 @@ class DFT:
         atoms = self.atoms
         self._update_occupation_parameters()
         params = self.params
+        if txt is not None:
+            self.log = Logger(txt, comm=self.comm)
         log = self.log
 
         prop_update = {'xc': XC.from_param,
