@@ -40,7 +40,7 @@ class DirectOptimizationLcao(Eigensolver):
     def __init__(self,
                  representation='sparse',
                  matrix_exp='pade-approx',
-                 searchdir_algo='l-bfgs-p',
+                 searchdir_algo=None,
                  update_ref_orbitals_counter=20,
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
