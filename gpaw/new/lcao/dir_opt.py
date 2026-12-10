@@ -173,7 +173,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.etdm = ETDM(self.objfunc, a_u_init,
                          mode='lcao',
                          update_ref=False,
-                         searchdir_algo=self.searchdir_algo,
+                         searchdir_algo=self.searchdir_algo_name,
                          linesearch_algo=self.linesearch_algo,
                          )
 
