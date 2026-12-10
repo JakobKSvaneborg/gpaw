@@ -81,20 +81,22 @@ def read_gaussian_basis_file(fname):
             break
         i += 1
         d = line.split()
-        l = 'spdfghi'.index(d[0].lower())
+        ls = ['spdfghi'.index(l) for l in d[0].lower()]
         Nj = int(d[1])
         alpha_j = []
-        coeff_j = []
+        coeffs_j = []
         for _ in range(Nj):
             line = line_i[i]
             d = line.split()
             alpha = float(d[0].replace('D', 'E'))
-            coeff = float(d[1].replace('D', 'E'))
+            coeffs = [float(c.replace('D', 'E')) for c in d[1:]]
             alpha_j.append(alpha)
-            coeff_j.append(coeff)
+            coeffs_j.append(coeffs)
             i += 1
-        gto = create_CGTO_dictionary(l, alpha_j, coeff_j)
-        gtos.append(gto)
+
+        for k, l in enumerate(ls):
+            gto = create_CGTO_dictionary(l, alpha_j, [c[k] for c in coeffs_j])
+            gtos.append(gto)
 
     return atom, description, gtos
 
