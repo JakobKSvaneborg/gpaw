@@ -230,7 +230,10 @@ class SkewHermitian:
             u_nn = expm_ed_unit_inv(a_upp_r)
             # they do not get calculated by expm_ed_unit_inv
             evals, evecs = np.linalg.eigh(1.0j * a_mat)
-        elif self.force_egdecomp or self.matrix_exp == 'egdecomp':
+        elif (self.force_egdecomp or
+              self.matrix_exp in ['egdecomp', 'egdecomp-u-invar']):
+            # egdecomp-u-invar ends up here when all orbitals are occupied
+            # and the representation has been switched to full
             u_nn, evecs, evals = expm_ed(a_mat, evalevec=True)
         elif self.matrix_exp == 'pade-approx':
             u_nn = np.ascontiguousarray(expm(a_mat))

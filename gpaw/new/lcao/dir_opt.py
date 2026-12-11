@@ -66,6 +66,14 @@ class DirOptLCAO(LCAOEigensolver):
                     should be a float
                 Defaults to {'name': 'max-step', 'max_step': 0.25}.
         """
+        if representation not in ['sparse', 'u-invar', 'full']:
+            raise ValueError(f'Unknown representation: {representation}')
+        if matrix_exp not in ['egdecomp', 'egdecomp-u-invar', 'pade-approx']:
+            raise ValueError(f'Unknown matrix_exp: {matrix_exp}')
+        if matrix_exp == 'egdecomp-u-invar' and representation != 'u-invar':
+            raise ValueError('Use u-invar representation with '
+                             'egdecomp-u-invar')
+
         self.name = 'etdm-lcao'
         self.representation = representation
         self.matrix_exp = matrix_exp

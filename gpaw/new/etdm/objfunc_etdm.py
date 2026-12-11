@@ -59,7 +59,7 @@ class ObjectiveFunctionETDM(ABC):
         # These objects hold the independent parameters to be optimized
         self._a_vec_u = [
             SkewHermitian(ndim, get_n_occ(occ_n), dtype, representation,
-                          comm=comm)
+                          matrix_exp=matrix_exp, comm=comm)
             for occ_n in occ_un]
 
         # Initialize cached values for energy and gradient as None.
