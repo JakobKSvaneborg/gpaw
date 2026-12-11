@@ -51,9 +51,9 @@ class ObjectiveFunctionETDM(ABC):
             "u-invar", or "sparse".
         """
 
-        # Create one SkewHermitian object for each local k-point/spin pair.
-        # Use its occupation numbers to count the occupied bands.
-        # These objects hold the independent parameters to be optimized.
+        # Create one SkewHermitian object for each local k-point/spin pair
+        # Use its occupation numbers to count the occupied bands
+        # These objects hold the independent parameters to be optimized
         self._a_vec_u = [
             SkewHermitian(ndim, get_n_occ(occ_n), dtype, representation)
             for occ_n in occ_un]

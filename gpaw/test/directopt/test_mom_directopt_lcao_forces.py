@@ -32,7 +32,7 @@ def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files, legacy_gpaw):
     # Test overlaps
     mom.initialize_reference_orbitals()
     for kpt in mom.wfs.kpt_u:
-        f_n = calc.get_occupation_numbers(spin=kpt.s)
+        f_n = kpt.f_n
         P = mom.calculate_weights(kpt, 1.0)
         assert (np.allclose(P, f_n))
 

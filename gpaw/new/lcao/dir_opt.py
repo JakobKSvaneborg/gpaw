@@ -375,7 +375,9 @@ class DirOptLCAO(LCAOEigensolver):
             sort_orbitals_according_to_energies(hamiltonian, ibzwfs, mom=mom)
             if mom is not None:
                 if not mom.update_numbers:
-                    mom.numbers = np.array(self.initial_occupation_numbers)
+                    for wfs, occ_n in zip(ibzwfs,
+                                          self.initial_occupation_numbers):
+                        mom.numbers[wfs.spin] = occ_n
             else:
                 for i, wfs in enumerate(ibzwfs):
                     wfs._occ_n = self.initial_occupation_numbers[i]
