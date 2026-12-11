@@ -63,4 +63,3 @@ def test_directmin_lcao(in_tmp_dir, gpw_files):
     niter = calc.get_number_of_iterations()
     check_niter(niter, is_approx_3)
     assert e == pytest.approx(target_pot_en, abs=abs_en_tol)
-

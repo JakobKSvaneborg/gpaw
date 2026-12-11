@@ -15,8 +15,8 @@ def test_mom_directopt_lcao(in_tmp_dir, gpw_files, monkeypatch):
 
     f_sn = excite(calc, 0, 0, spin=(0, 0))
     eigensolver = {'name': 'etdm-lcao',
-                  'excited_state': True,
-                  'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
+                   'excited_state': True,
+                   'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
     calc.dft.change(eigensolver=eigensolver)
     prepare_mom_calculation(calc, H2O, f_sn)
     check_mom = DirOptLCAO.check_mom

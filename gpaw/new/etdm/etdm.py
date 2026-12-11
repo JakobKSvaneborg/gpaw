@@ -52,7 +52,8 @@ class ETDM:
                     in :doi:`10.1016/j.cpc.2021.108047`
                 'LSR1': limited-memory SR1 algorithm presented in
                     :doi:`10.1021/acs.jctc.0c00597`
-                Defaults to 'l-bfgs'. Can be a dictiornary if one specifies the memory
+                Defaults to 'l-bfgs'. Can be a dictiornary if one specifies
+                the memory
         linesearch_algo: dict
                 Line search algorithm, only max step is implemented.
                 'max-step': The quasi-Newton step is scaled if it exceeds a

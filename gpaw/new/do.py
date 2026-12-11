@@ -60,7 +60,8 @@ class DirectOptimizationLcao(Eigensolver):
         return {'converge_unocc': self.converge_unocc,
                 'representation': self.representation,
                 'matrix_exp': self.matrix_exp,
-                'update_ref_orbitals_counter': self.update_ref_orbitals_counter,
+                'update_ref_orbitals_counter':
+                    self.update_ref_orbitals_counter,
                 'searchdir_algo': self.searchdir_algo,
                 'linesearch_algo': self.linesearch_algo,
                 'excited_state': self.excited_state}

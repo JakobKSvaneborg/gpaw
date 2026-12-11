@@ -182,8 +182,6 @@ class DirOptLCAO(LCAOEigensolver):
         self.ind_up = KArray(self.ind_up, comm=self.objfunc.kpt_comm)
         a_u_init = KArray(a, comm=self.objfunc.kpt_comm)
 
-
-
         # Initialize ETDM
         self.etdm = ETDM(self.objfunc, a_u_init,
                          mode='lcao',
@@ -399,7 +397,7 @@ class DirOptLCAO(LCAOEigensolver):
         for i, wfs in enumerate(ibzwfs):
             w = ((2.0 / wfs.nspins) * wfs.weight) / (3.0 - wfs.nspins)
             hess = self.hess[i]
-            
+
             # self.hess.append(hess)
 
             precond = np.zeros_like(hess)

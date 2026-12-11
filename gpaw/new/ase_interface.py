@@ -766,7 +766,8 @@ class ASECalculator:
         pass
 
     def set(self, eigensolver):
-        assert eigensolver.pop('name') == 'etdm-fdpw' or eigensolver.pop('name') == 'etdm-lcao'
+        assert (eigensolver.pop('name') == 'etdm-fdpw' or
+                eigensolver.pop('name') == 'etdm-lcao')
         self.dft.scf_loop.eigensolver = self.dft.scf_loop.eigensolver.new(
             **eigensolver)
 

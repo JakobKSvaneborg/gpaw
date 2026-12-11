@@ -18,8 +18,8 @@ def test_mom_directopt_lcao_spinpaired(in_tmp_dir, gpw_files):
     f_sn[0] /= 2
 
     eigensolver = {'name': 'etdm-lcao',
-                  'excited_state': True,
-                  'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
+                   'excited_state': True,
+                   'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
     calc.dft.change(eigensolver=eigensolver)
     prepare_mom_calculation(calc, atoms, f_sn)
     e = atoms.get_potential_energy()

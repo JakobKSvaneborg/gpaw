@@ -406,16 +406,18 @@ class LCAOWaveFunctions(WaveFunctions, XP):
         assert type == 'gramschmidt' or type == 'loewdin'
         # i don't know what this does
         self.orthonormalized = False
-        #if kpt is None:
+        # if kpt is None:
         #    for kpt in self.kpt_u:
         #        self.orthonormalize(kpt)
         #    self.orthonormalized = True
         #    return
         if type == 'loewdin':
-            self.C_nM.data[:] = loewdin_lcao(self.C_nM.data, self.S_MM.data.conj())
+            self.C_nM.data[:] = loewdin_lcao(self.C_nM.data,
+                                             self.S_MM.data.conj())
             self.orthonormalized = True
         elif type == 'gramschmidt':
-            self.C_nM.data[:] = gramschmidt_lcao(self.C_nM.data, self.S_MM.data.conj())
+            self.C_nM.data[:] = gramschmidt_lcao(self.C_nM.data,
+                                                 self.S_MM.data.conj())
             self.orthonormalized = True
 
         self._P_ani = None

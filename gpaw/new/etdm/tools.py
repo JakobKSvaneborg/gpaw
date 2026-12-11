@@ -3,6 +3,7 @@ import scipy.linalg as lalg
 
 # put mom excite here
 
+
 def get_ndim(ibzwfs):
 
     return ibzwfs.nbands
@@ -26,13 +27,14 @@ def sort_orbitals_according_to_occ(ibzwfs, mom=None):
 
     changed = False
     for wfs in ibzwfs:
-        changedocc, _ = sort_orbitals_according_to_occ_wfs(ibzwfs, wfs, mom=mom)
+        changedocc, _ = sort_orbitals_according_to_occ_wfs(ibzwfs, wfs,
+                                                           mom=mom)
         changed = changed or changedocc
     return bool(ibzwfs.kpt_comm.max_scalar(int(changed)))
 
 
 def sort_orbitals_according_to_occ_wfs(ibzwfs, wfs, mom=None,
-                                     update_eps=True):
+                                       update_eps=True):
 
     changedocc = False
     ind = np.array([])
@@ -178,7 +180,6 @@ def gramschmidt_lcao(C_nM, S_MM):
     L_nn = lalg.cholesky(S_nn, lower=True,
                          overwrite_a=True, check_finite=False)
     return lalg.solve(L_nn, C_nM)
-
 
 
 def vec2skewmat(a_vec, dim, ind_up, dtype):

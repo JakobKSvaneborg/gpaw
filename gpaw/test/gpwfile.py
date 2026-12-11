@@ -394,7 +394,8 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def h2o_do_lcao(self, legacy_gpaw=True, convergence=None, eigensolver=None):
+    def h2o_do_lcao(self, legacy_gpaw=True, convergence=None,
+                    eigensolver=None):
         atm = self.h2o_maker(vacuum=5.0)
         atm.calc = self.GPAW(
             legacy_gpaw=legacy_gpaw,
@@ -745,7 +746,8 @@ class GPWFiles(CachedFilesHandler):
              [-1.24286000e00, -1.46832100e-02, -9.32554970e-01]])
         atoms.center(vacuum=4)
         eigensolver = {'name': 'etdm-lcao',
-                      'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
+                       'linesearch_algo': {'name': 'max-step',
+                                           'max_step': 0.2}}
         calc = self.GPAW(
             legacy_gpaw=legacy_gpaw,
             mode='lcao',

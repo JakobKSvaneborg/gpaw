@@ -97,7 +97,8 @@ class SCFLoop:
                 ibzwfs, density, potential,
                 self.hamiltonian, pot_calc, energies)
             if getattr(self.eigensolver, 'name', None) == 'etdm-lcao':
-                # Directopt needs to update the density and potential at the current step
+                # Directopt needs to update the density and potential
+                # at the current step
                 dens_error = self.eigensolver.dens_error
                 density = self.eigensolver.density
                 potential = self.eigensolver.potential
