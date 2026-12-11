@@ -1,7 +1,7 @@
 import pytest
 from ase.build import bulk
 
-from gpaw.new.ase_interface import GPAW
+from gpaw import GPAW
 
 
 @pytest.mark.do
@@ -17,7 +17,7 @@ def test_directmin_lcao_kpts(in_tmp_dir):
         atoms.calc = GPAW(mode='lcao', basis='sz(dzp)', h=0.25, xc='LDA',
                           kpts=(2, 2, 2), nbands='nao',
                           occupations={'name': 'fixed-uniform'},
-                          txt='-', **extra)
+                          txt='-', legacy_gpaw=False, **extra)
         energies.append(atoms.get_potential_energy())
 
     assert energies[1] == pytest.approx(energies[0], abs=0.01)
