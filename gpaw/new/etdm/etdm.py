@@ -97,7 +97,11 @@ class ETDM:
         self._max_iter = maxiter        # Maximum iterations allowed
         self._update_ref = update_ref   # Flag for update type
 
-        self._a_u = a_u_init            # Current parameters
+        # Current parameters, stored as a KArray
+        if not isinstance(a_u_init, KArray):
+            a_u_init = KArray([np.array(a) for a in a_u_init],
+                              comm=objfunc.kpt_comm)
+        self._a_u = a_u_init
         self._energy = None             # Cached energy
         self._gradient = None           # Cached gradient
         self._error = None              # Cached max gradient norm
@@ -111,17 +115,8 @@ class ETDM:
         the gradient norm is below tolerance or maximum iterations are reached.
         """
         while (not self.is_converged) and self.iter < self._max_iter:
-            a_u = KArray(self.a_u, comm=self.objfunc.kpt_comm)
-            # With a moving reference, a_u holds the previous accepted,
-            # scaled rotation increment
-            # Update the search direction using LBFGS
-            self.searchdir_algo.update(
-                a_u,
-                KArray(self.gradient, comm=self.objfunc.kpt_comm),
-                displacement=a_u if self._update_ref else None)
-
-            # Move parameters along the search direction
-            self.move()
+            # Update the search direction and move the parameters
+            self.one_iteration()
 
             # Increment iteration counter
             self.iter += 1
@@ -161,21 +156,14 @@ class ETDM:
             # Accumulated update: C_{j+1} = C_0 exp(sum_0^j A_j)
             self.a_u += p_u
 
-    def one_iteration(self, shuttle,
-                      gradient=None, precond=None):
-
+    def one_iteration(self, precond=None):
         """
         Just one iteration of optimization using the search algorithm
         """
-        if gradient is None:
-            self.gradient = shuttle
-            gradient = self.gradient
-            #self.a_u = [shuttle['a_vec_u'][k].data for k, a in
-            #            enumerate(shuttle['a_vec_u'])]
-
-        # Use the previous accepted step when the reference is updated
+        # With a moving reference, a_u holds the previous accepted,
+        # scaled rotation increment
         self.searchdir_algo.update(
-            self.a_u, gradient, precond=precond,
+            self.a_u, self.gradient, precond=precond,
             displacement=self.a_u if self._update_ref else None)
 
         # Move parameters along the search direction
@@ -217,15 +205,9 @@ class ETDM:
         -------
         float
         """
-
-        return self._energy
-
-    @energy.setter
-    def energy(self, shuttle):
-
         if self._energy is None:
-            self._energy, self._gradient = \
-                self._calc_energy_and_gradient(shuttle)
+            self._energy, self._gradient = self._calc_energy_and_gradient()
+        return self._energy
 
     @property
     def gradient(self):
@@ -234,17 +216,11 @@ class ETDM:
 
         Returns
         -------
-        ndarray
+        KArray
         """
-
-        return self._gradient
-
-    @gradient.setter
-    def gradient(self, shuttle):
-
         if self._gradient is None:
-            self._energy, self._gradient = \
-                self._calc_energy_and_gradient(shuttle)
+            self._energy, self._gradient = self._calc_energy_and_gradient()
+        return self._gradient
 
     @property
     def error(self):
@@ -256,7 +232,9 @@ class ETDM:
         float
         """
         if self._error is None:
-            self._error = np.max(np.abs(self.gradient))
+            error = max((np.max(np.abs(g_x), initial=0.0)
+                         for g_x in self.gradient.a_ux), default=0.0)
+            self._error = self.objfunc.kpt_comm.max_scalar(float(error))
         return self._error
 
     @property
@@ -274,7 +252,7 @@ class ETDM:
             self._is_converged = False
         return self._is_converged
 
-    def _calc_energy_and_gradient(self, shuttle):
+    def _calc_energy_and_gradient(self):
         """
         Compute energy and gradient from the objective function.
 
@@ -288,8 +266,6 @@ class ETDM:
         gradient : ndarray
         """
         self.objfunc.a_vec_u = self.a_u.a_ux
-        self.objfunc.energy = shuttle
-        self.objfunc.gradient = shuttle
         return self.objfunc.energy, self.objfunc.gradient
 
 

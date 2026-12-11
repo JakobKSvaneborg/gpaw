@@ -132,23 +132,8 @@ class EdmistonRuedenbergUpdateRef(EdmistonRuedenberg):
             for a, P_ni in wfs.P_ani.items():
                 P_ni[self._indices] = u_nn.T @ P_ni[self._indices]
 
-    def _calc_energy_and_gradient(self, a_u: np.ndarray = None):
-        """Calculate value of the objective function
-        (energy) and gradient at a_u
-
-        Parameters
-        ----------
-        a_u
-
-        Returns
-        -------
-
-        """
-        if a_u is not None:
-            self.a_vec_u = a_u
-
-        energy, h_unn = self._calc_obf_value_and_matrix_elements()
-        gradient = np.array(
-            [2 * (h_nn - h_nn.T.conj())[a.ind_up]
-             for (a, h_nn) in zip(self.a_vec_u, h_unn)])
-        return energy, gradient
+    def _gradient_from_matrix_elements(self, h_unn):
+        """Gradient at a_vec_u for a reference that is updated
+        at every step (a_vec_u = 0)"""
+        return [2 * (h_nn - h_nn.T.conj())[a.ind_up]
+                for (a, h_nn) in zip(self.a_vec_u, h_unn)]

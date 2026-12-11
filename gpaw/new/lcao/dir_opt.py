@@ -152,9 +152,16 @@ class DirOptLCAO(LCAOEigensolver):
         self.initial_sort_orbitals(ibzwfs, self.occ_calc)
         self.initialize_mom_reference_orbitals(ibzwfs, nelectrons)
 
+        # Set reference orbitals
+        self.ref_orbitals = []
+        for wfs in ibzwfs:
+            self.ref_orbitals.append(wfs.C_nM.copy())
+
         # Initialize objective function
-        self.objfunc = LCAOObjectiveFunction(ibzwfs, self.representation,
+        self.objfunc = LCAOObjectiveFunction(ibzwfs, self.ref_orbitals,
+                                             self.representation,
                                              self.matrix_exp, self.mixer)
+        self.objfunc.set_scf_state(density, potential, hamiltonian, pot_calc)
 
         for wfs in ibzwfs:
             f_unique = np.unique(wfs.myocc_n)
@@ -171,11 +178,6 @@ class DirOptLCAO(LCAOEigensolver):
             shape.append(len(self.objfunc.a_vec_u[u].data))
             a.append(self.objfunc.a_vec_u[u].data)
             self.ind_up.append(self.objfunc.a_vec_u[u].ind_up)
-
-        # Set reference orbitals
-        self.ref_orbitals = []
-        for wfs in ibzwfs:
-            self.ref_orbitals.append(wfs.C_nM.copy())
 
         self.ind_up = KArray(self.ind_up, comm=self.objfunc.kpt_comm)
         a_u_init = KArray(a, comm=self.objfunc.kpt_comm)
@@ -207,27 +209,11 @@ class DirOptLCAO(LCAOEigensolver):
         # Initialization
         if self.iter == 0:
             self.initialize(ibzwfs, density, potential, hamiltonian, pot_calc)
-        # Dictionary to "deliver" main quantities to
-        # various sections of the code
-        shuttle = {'ibzwfs': ibzwfs,
-                   'density': density,
-                   'ref_orbitals': self.ref_orbitals,
-                   'pot_calc': pot_calc,
-                   'potential': potential,
-                   'hamiltonian': hamiltonian,
-                   'a_vec_u': None
-                   }
-        if shuttle['a_vec_u'] is not None:
-            self.objfunc._a_vec_u = shuttle['a_vec_u']
-        else:
-            shuttle['a_vec_u'] = self.objfunc._a_vec_u
+
+        # Evaluate the objective function with the current SCF state
+        self.objfunc.set_scf_state(density, potential, hamiltonian, pot_calc)
 
         self.update_ref_orbitals(ibzwfs)
-
-        if self.iter == 1:
-            self.etdm.gradient = shuttle
-        else:
-            self.etdm._gradient = self.old_gradient
 
         # Preconditioning
         if not self.precond or self.searchdir_algo_name == 'l-bfgs-p':
@@ -235,12 +221,11 @@ class DirOptLCAO(LCAOEigensolver):
             self.precond = True
 
         # One step of etdm
-        self.etdm.one_iteration(shuttle, precond=self.prec)
+        self.etdm.one_iteration(precond=self.prec)
 
-        # Calculate the gradient for the next iteration
-        self.etdm._gradient = None
-        self.etdm.gradient = shuttle
-        self.old_gradient = self.etdm.gradient
+        # Calculate the energy and gradient for the next iteration
+        # (cached by etdm until the parameters change)
+        self.etdm.gradient
 
         self.iter += 1
 
@@ -313,7 +298,6 @@ class DirOptLCAO(LCAOEigensolver):
 
             self.iter = 1
             self.etdm.searchdir_algo.reset()
-            self.old_gradient = None
             self.precond = False
 
     def check_mom(self, ibzwfs, occupations, hamiltonian, pot_calc):
@@ -342,14 +326,8 @@ class DirOptLCAO(LCAOEigensolver):
         sort_orbitals_according_to_occ(ibzwfs, mom=mom)
         self.update_ref_orbitals(ibzwfs, force=True)
 
-        shuttle = {'ibzwfs': ibzwfs,
-                   'density': self.density,
-                   'potential': self.potential,
-                   'hamiltonian': hamiltonian,
-                   'pot_calc': pot_calc,
-                   'ref_orbitals': self.ref_orbitals}
-        self.etdm.gradient = shuttle
-        self.old_gradient = self.etdm.gradient
+        # Calculate the energy and gradient with the new reference orbitals
+        self.etdm.gradient
         self.dens_error = self.objfunc.dens_error
         self.density = self.objfunc.density
         self.potential = self.objfunc.potential

@@ -10,7 +10,6 @@ class DerivativesNew:
 
     def __init__(self,
                  egsolver,
-                 shuttle,
                  update_c_ref=True,
                  random_amat=False,
                  seed=None,
@@ -33,14 +32,14 @@ class DerivativesNew:
         self.c_ref = egsolver.ref_orbitals
 
         if update_c_ref:
-            ibzwfs = shuttle['ibzwfs']
+            ibzwfs = egsolver.objfunc.ibzwfs
             egsolver.objfunc.rotate_wfs(self.a_vec, ibzwfs, self.c_ref)
             self.c_ref = [wfs.C_nM.copy() for wfs in ibzwfs]
             for a in self.a_vec:
                 a.data = np.zeros_like(a.data)
 
     def get_analytical_derivatives(self,
-                                   egsolver, shuttle,
+                                   egsolver,
                                    what2calc='gradient'):
 
         """
@@ -53,20 +52,18 @@ class DerivativesNew:
         """
         assert what2calc in ['gradient', 'hessian']
 
-        shuttle['ref_orbitals'] = self.c_ref
-        shuttle['a_vec_u'] = self.a_vec
-
         if what2calc == 'gradient':
             objfunc = egsolver.objfunc
             use_egdecomp = objfunc.use_egdecomp
             objfunc.use_egdecomp = True
             try:
-                analytical_der = objfunc._calc_energy_and_gradient(shuttle)[1]
+                analytical_der = calc_energy_and_gradient(
+                    objfunc, self.a_vec, self.c_ref)[1]
             finally:
                 objfunc.use_egdecomp = use_egdecomp
         else:
             # Calculate analytical approximation to hessian
-            ibzwfs = shuttle['ibzwfs']
+            ibzwfs = egsolver.objfunc.ibzwfs
             analytical_der = np.hstack([egsolver.get_approx_analytical_hessian(
                 wfs, wfs.dtype, ind_up)
                 for wfs, ind_up in zip(ibzwfs, self.ind_up)])
@@ -76,7 +73,7 @@ class DerivativesNew:
 
         return analytical_der
 
-    def get_numerical_derivatives(self, egsolver, shuttle,
+    def get_numerical_derivatives(self, egsolver,
                                   what2calc='gradient'):
 
         """
@@ -85,10 +82,10 @@ class DerivativesNew:
 
         # total dimensionality if matrices are real
         dim = sum([len(a.data) for a in self.a_vec])
-        steps = [1.0, 1.0j] if shuttle['ibzwfs'].dtype == complex else [1.0]
+        objfunc = egsolver.objfunc
+        steps = [1.0, 1.0j] if objfunc.ibzwfs.dtype == complex else [1.0]
         use_energy_or_gradient = {'gradient': 0, 'hessian': 1}
 
-        objfunc = egsolver.objfunc
         use_egdecomp = objfunc.use_egdecomp
         is_hessian = what2calc == 'hessian'
         a_vec = self.a_vec
@@ -104,10 +101,6 @@ class DerivativesNew:
                 a.force_egdecomp = True
                 a.data = a.data.copy()
 
-        shuttle = shuttle.copy()
-        shuttle['ref_orbitals'] = self.c_ref
-        shuttle['a_vec_u'] = a_vec
-
         row = 0
         f = use_energy_or_gradient[what2calc]
 
@@ -121,13 +114,13 @@ class DerivativesNew:
                     try:
                         displaced[i] = value + step * self.eps
                         a.data = displaced
-                        fplus = objfunc._calc_energy_and_gradient(
-                            shuttle.copy())[f]
+                        fplus = calc_energy_and_gradient(
+                            objfunc, a_vec, self.c_ref)[f]
 
                         displaced[i] = value - step * self.eps
                         a.data = displaced
-                        fminus = objfunc._calc_energy_and_gradient(
-                            shuttle.copy())[f]
+                        fminus = calc_energy_and_gradient(
+                            objfunc, a_vec, self.c_ref)[f]
                     finally:
                         a.data = data
                         objfunc.use_egdecomp = use_egdecomp
@@ -143,6 +136,19 @@ class DerivativesNew:
                     row += 1
 
         return numerical_der
+
+
+def calc_energy_and_gradient(objfunc, a_vec, c_ref):
+    """
+    Evaluate the objective function for the rotations a_vec
+    of the reference orbitals c_ref
+    """
+    a_vec_u, ref_orbitals = objfunc._a_vec_u, objfunc.ref_orbitals
+    objfunc._a_vec_u, objfunc.ref_orbitals = a_vec, c_ref
+    try:
+        return objfunc._calc_energy_and_gradient()
+    finally:
+        objfunc._a_vec_u, objfunc.ref_orbitals = a_vec_u, ref_orbitals
 
 
 def apply_central_finite_difference_approx(fplus, fminus, eps, what2calc):

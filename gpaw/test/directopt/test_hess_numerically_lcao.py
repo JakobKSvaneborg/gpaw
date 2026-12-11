@@ -87,32 +87,21 @@ def test_hess_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw, eps):
         calc = GPAW(gpw_files['h_hess_num_lcao'])
         # calc.set_positions()
         eigensolver = calc._dft.scf_loop.eigensolver
-        pot_calc = calc._dft.pot_calc
-        potential = calc._dft.potential
 
-        shuttle = {'ibzwfs': calc.wfs.ibzwfs,
-                   'density': calc._dft.density,
-                   'ref_orbitals': None,
-                   'pot_calc': pot_calc,
-                   'potential': potential,
-                   'hamiltonian': calc.wfs.hamiltonian,
-                   'a_vec_u': None
-                   }
+        eigensolver.initialize(calc.wfs.ibzwfs, calc._dft.density,
+                               calc._dft.potential,
+                               calc.wfs.hamiltonian,
+                               calc._dft.pot_calc)
 
-        eigensolver.initialize(shuttle['ibzwfs'], shuttle['density'],
-                               shuttle['potential'],
-                               shuttle['hamiltonian'],
-                               shuttle['pot_calc'])
-
-        numder = DerivativesNew(eigensolver, shuttle, eps=eps)
+        numder = DerivativesNew(eigensolver, eps=eps)
 
         hess_n = numder.get_numerical_derivatives(
-            eigensolver, shuttle,
+            eigensolver,
             what2calc='hessian'
         )
 
         hess_a = numder.get_analytical_derivatives(
-            eigensolver, shuttle,
+            eigensolver,
             what2calc='hessian'
         )
 

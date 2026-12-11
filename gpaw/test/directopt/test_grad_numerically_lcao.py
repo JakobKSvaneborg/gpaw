@@ -80,34 +80,23 @@ def test_gradient_numerically_lcao(in_tmp_dir, gpw_files, legacy_gpaw):
         else:
 
             eigensolver = calc._dft.scf_loop.eigensolver
-            pot_calc = calc._dft.pot_calc
-            potential = calc._dft.potential
-
-            shuttle = {'ibzwfs': wfs.ibzwfs,
-                       'density': calc._dft.density,
-                       'ref_orbitals': None,
-                       'pot_calc': pot_calc,
-                       'potential': potential,
-                       'hamiltonian': wfs.hamiltonian,
-                       'a_vec_u': None
-                       }
 
             # Do we get consistent results regardless of randomization?
             seeds = [42, 56, 77]
 
-            num_ders = [DerivativesNew(eigensolver, shuttle,
+            num_ders = [DerivativesNew(eigensolver,
                                        random_amat=True,
                                        seed=seed,
                                        update_c_ref=True) for seed in seeds]
 
             numerical_results = [
                 der.get_numerical_derivatives(
-                    eigensolver, shuttle, what2calc='gradient')[0]
+                    eigensolver, what2calc='gradient')[0]
                 for der in num_ders]
 
             analytical_results = [
                 der.get_analytical_derivatives(
-                    eigensolver, shuttle, what2calc='gradient')
+                    eigensolver, what2calc='gradient')
                 for der in num_ders]
 
             for x, ys in zip(analytical_results, numerical_results):

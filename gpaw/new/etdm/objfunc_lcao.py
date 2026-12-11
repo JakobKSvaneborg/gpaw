@@ -8,11 +8,14 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
 
     def __init__(self,
                  ibzwfs: IBZWaveFunctions,
+                 ref_orbitals,
                  representation: str,
                  matrix_exp: str,
                  mixer):
 
         self.ibzwfs = ibzwfs
+        # Reference orbitals: the orbitals are C = exp(A) C_ref
+        self.ref_orbitals = ref_orbitals
         self._representation = representation
         ndim = get_ndim(ibzwfs)
         dtype = self.ibzwfs.dtype
@@ -33,7 +36,16 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
     def kpt_comm(self):
         return self.ibzwfs.kpt_comm
 
-    def _calc_obf_value_and_matrix_elements(self, shuttle):
+    def set_scf_state(self, density, potential, hamiltonian, pot_calc):
+        """
+        Set the current SCF state used to evaluate the objective function
+        """
+        self.density = density
+        self.potential = potential
+        self.hamiltonian = hamiltonian
+        self.pot_calc = pot_calc
+
+    def _calc_obf_value_and_matrix_elements(self):
         """
         Calculate value of the objective function (energy)
         and hamiltonian matrix elements at self._a_vec_u
@@ -47,21 +59,15 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
             Shape = (nkps, ndim, ndim)
         """
 
-        # UNPACK SHUTTLE
+        ibzwfs = self.ibzwfs
+        a_vec_u = self.a_vec_u
 
-        ibzwfs = shuttle['ibzwfs']
-        density = shuttle['density']
-        ref_orbitals = shuttle['ref_orbitals']
-        pot_calc = shuttle['pot_calc']
-        potential = shuttle['potential']
-        hamiltonian = shuttle['hamiltonian']
-        a_vec_u = shuttle['a_vec_u']
-
-        self.rotate_wfs(a_vec_u, ibzwfs, ref_orbitals)
+        self.rotate_wfs(a_vec_u, ibzwfs, self.ref_orbitals)
 
         energy, self.dens_error = \
-            self.update_density_and_potential(ibzwfs, density, pot_calc,
-                                              potential, hamiltonian)
+            self.update_density_and_potential(ibzwfs, self.density,
+                                              self.pot_calc, self.potential,
+                                              self.hamiltonian)
 
         self.error = 0.0
         h_unn = []
@@ -112,6 +118,13 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         self.tot_energy = energy
 
         return energy, h_unn
+
+    def _gradient_from_matrix_elements(self, h_unn):
+        if self.use_egdecomp:
+            return super()._gradient_from_matrix_elements(h_unn)
+        # In this case h_nn is already modified in
+        # _calc_obf_value_and_matrix_elements
+        return [h_nn * 2. for h_nn in h_unn]
 
     @property
     def tot_energy(self):
