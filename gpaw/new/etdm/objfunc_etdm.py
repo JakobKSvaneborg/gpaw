@@ -34,7 +34,7 @@ class ObjectiveFunctionETDM(ABC):
     """
 
     def __init__(self, ndim: int, occ_un: list[np.ndarray], dtype: type,
-                 representation='full', matrix_exp='egdecomp'):
+                 representation='full', matrix_exp='egdecomp', comm=None):
         """
         Initialize the objective function with default skew-Hermitian matrices.
 
@@ -49,13 +49,17 @@ class ObjectiveFunctionETDM(ABC):
         representation : str
             Skew-Hermitian parameterization. Can be either "full" (default),
             "u-invar", or "sparse".
+        comm : MPI communicator or None
+            Communicator over which the matrix exponentials are shared:
+            they are computed on its rank 0 and broadcast.
         """
 
         # Create one SkewHermitian object for each local k-point/spin pair
         # Use its occupation numbers to count the occupied bands
         # These objects hold the independent parameters to be optimized
         self._a_vec_u = [
-            SkewHermitian(ndim, get_n_occ(occ_n), dtype, representation)
+            SkewHermitian(ndim, get_n_occ(occ_n), dtype, representation,
+                          comm=comm)
             for occ_n in occ_un]
 
         # Initialize cached values for energy and gradient as None.

@@ -2,6 +2,7 @@ from copy import copy
 
 import numpy as np
 import warnings
+from gpaw import BadParallelization
 from gpaw.new.energies import DFTEnergies
 from gpaw.new.ibzwfs import IBZWaveFunctions
 from gpaw.new.density import Density
@@ -108,6 +109,11 @@ class DirOptLCAO(LCAOEigensolver):
         objective function and etdm classes.
         Set first reference orbitals and keyword for preconditioner
         """
+
+        # Direct optimization works with all bands on each rank
+        if ibzwfs.band_comm.size > 1:
+            raise BadParallelization(
+                'Band parallelization is not supported')
 
         # Generate initial orbitals only when none are available
         # Reuse and orthonormalize existing orbitals, also after atomic moves

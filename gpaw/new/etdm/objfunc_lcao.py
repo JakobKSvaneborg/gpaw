@@ -21,8 +21,9 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         self.use_egdecomp = self.matrix_exp == 'egdecomp'
         self.mixer = mixer
 
+        # exp(A) is computed on domain rank 0 and broadcast (as in GPAW old)
         super().__init__(ndim, occ_un, dtype, self._representation,
-                         self.matrix_exp)
+                         self.matrix_exp, comm=ibzwfs.domain_comm)
 
         # initialize stored values
         self._energy = None
@@ -75,7 +76,8 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
                                              self._representation,
                                              self.use_egdecomp)
 
-            self.error += self.get_residual_error(wfs, hc_mn, h_ij)
+            self.error += wfs.weight * self.get_residual_error(
+                wfs, hc_mn, h_ij)
 
             k = 2 / wfs.nspins
             f_n = k * wfs.myocc_n
@@ -103,6 +105,9 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
                     f_n[:, np.newaxis] * ones_mat
                 anti_occ = anti_occ[ind_up]
                 h_unn.append(anti_occ * h_ij)
+
+        # Sum the residual over all k-points and spins
+        self.error = self.kpt_comm.sum_scalar(float(self.error))
 
         self.tot_energy = energy
 

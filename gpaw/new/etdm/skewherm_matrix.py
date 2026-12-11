@@ -39,7 +39,8 @@ class SkewHermitian:
                  dtype: type,
                  representation='full',
                  matrix_exp='egdecomp',
-                 data: np.ndarray = None):
+                 data: np.ndarray = None,
+                 comm=None):
         """
         Initialize a SkewHermitian object.
 
@@ -55,9 +56,14 @@ class SkewHermitian:
             1D vector of independent parameters (upper-triangular entries).
         representation : str
             can be either "full", "u-invar", "sparse"
+        comm : MPI communicator or None
+            If given, U = exp(A) and the eigendecomposition of i*A are
+            computed on rank 0 of comm and broadcast to the other ranks,
+            so that all ranks use identical matrices.
         """
 
         self._dtype = dtype
+        self.comm = comm
 
         # Cached values: recomputed only when data changes
         self._data = None
@@ -169,11 +175,9 @@ class SkewHermitian:
             Eigenvectors of i*A
         """
         if self._evecs is None:
-            # Convert vector to full skew-Hermitian matrix
-            a_mat = vec2skewmat(self.data, self._ndim, self.ind_up, self.dtype)
             # Compute matrix exponential, eigenvectors, and eigenvalues
-            self._rotation_mat, self._evecs, self._evals = expm_ed(
-                a_mat, evalevec=True)
+            self._rotation_mat, self._evecs, self._evals = \
+                self._compute_on_root(self._expm_ed)
         return self._evecs
 
     @property
@@ -187,9 +191,8 @@ class SkewHermitian:
             Eigenvalues of i*A
         """
         if self._evecs is None:  # triggers only if not already computed
-            a_mat = vec2skewmat(self.data, self._ndim, self.ind_up, self.dtype)
-            self._rotation_mat, self._evecs, self._evals = expm_ed(
-                a_mat, evalevec=True)
+            self._rotation_mat, self._evecs, self._evals = \
+                self._compute_on_root(self._expm_ed)
         return self._evals
 
     @property
@@ -205,24 +208,60 @@ class SkewHermitian:
         if self._data is None:
             return None
         elif self._rotation_mat is None:  # compute only once
-            a_mat = vec2skewmat(self.data, self._ndim, self.ind_up, self.dtype)
-
-            if self._representation == 'u-invar' and not self.force_egdecomp:
-                # it only needs the upper right block of the A matrix
-                a_upp_r = a_mat[:self._nocc, -(self._ndim - self._nocc):]
-                self._rotation_mat = expm_ed_unit_inv(a_upp_r)
-                # they do not get calculated by expm_ed_unit_inv
-                self._evals, self._evecs = np.linalg.eigh(1.0j * a_mat)
-
-            elif self.force_egdecomp or self.matrix_exp == 'egdecomp':
-                self._rotation_mat, self._evecs, self._evals = expm_ed(
-                    a_mat, evalevec=True)
-            elif self.matrix_exp == 'pade-approx':
-                self._rotation_mat = np.ascontiguousarray(expm(a_mat))
-                # they do not get calculated by expm
-                self._evals, self._evecs = np.linalg.eigh(1.0j * a_mat)
+            self._rotation_mat, self._evecs, self._evals = \
+                self._compute_on_root(self._expm)
 
         return self._rotation_mat
+
+    def _expm_ed(self):
+        """Return exp(A), eigenvectors and eigenvalues of i*A
+        using the eigendecomposition of i*A."""
+        a_mat = vec2skewmat(self.data, self._ndim, self.ind_up, self.dtype)
+        return expm_ed(a_mat, evalevec=True)
+
+    def _expm(self):
+        """Return exp(A), eigenvectors and eigenvalues of i*A
+        using the algorithm selected by the representation and matrix_exp."""
+        a_mat = vec2skewmat(self.data, self._ndim, self.ind_up, self.dtype)
+
+        if self._representation == 'u-invar' and not self.force_egdecomp:
+            # it only needs the upper right block of the A matrix
+            a_upp_r = a_mat[:self._nocc, -(self._ndim - self._nocc):]
+            u_nn = expm_ed_unit_inv(a_upp_r)
+            # they do not get calculated by expm_ed_unit_inv
+            evals, evecs = np.linalg.eigh(1.0j * a_mat)
+        elif self.force_egdecomp or self.matrix_exp == 'egdecomp':
+            u_nn, evecs, evals = expm_ed(a_mat, evalevec=True)
+        elif self.matrix_exp == 'pade-approx':
+            u_nn = np.ascontiguousarray(expm(a_mat))
+            # they do not get calculated by expm
+            evals, evecs = np.linalg.eigh(1.0j * a_mat)
+        else:
+            raise ValueError(f'Unknown matrix_exp: {self.matrix_exp}')
+        return u_nn, evecs, evals
+
+    def _compute_on_root(self, compute):
+        """Run compute() on rank 0 of self.comm and broadcast the result.
+
+        compute() returns exp(A), eigenvectors and eigenvalues of i*A.
+        """
+        comm = self.comm
+        if comm is None or comm.size == 1:
+            return compute()
+
+        n = self._ndim
+        u_nn = np.empty((n, n), dtype=self.dtype)
+        evecs = np.empty((n, n), dtype=complex)
+        evals = np.empty(n, dtype=float)
+        if comm.rank == 0:
+            u0_nn, evecs0, evals0 = compute()
+            u_nn[:] = u0_nn
+            evecs[:] = evecs0
+            evals[:] = evals0
+        comm.broadcast(u_nn, 0)
+        comm.broadcast(evecs, 0)
+        comm.broadcast(evals, 0)
+        return u_nn, evecs, evals
 
     # ------------------------
     # Operator overloads
