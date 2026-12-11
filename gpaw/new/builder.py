@@ -429,14 +429,14 @@ class DFTComponentsBuilder:
     def create_hamiltonian_operator(self):
         raise NotImplementedError
 
-    def create_eigensolver(self, hamiltonian):
+    def create_eigensolver(self, hamiltonian, occ_calc, mixer):
         raise NotImplementedError
 
     def create_scf_loop(self):
         hamiltonian = self.create_hamiltonian_operator()
         occ_calc = self.create_occupation_number_calculator()
         mixer = self.create_mixer()
-        eigensolver = self.create_eigensolver(hamiltonian)
+        eigensolver = self.create_eigensolver(hamiltonian, occ_calc, mixer)
         return SCFLoop(hamiltonian, occ_calc,
                        eigensolver, mixer, self.communicators['w'],
                        {key: value

@@ -42,8 +42,6 @@ class SCFLoop:
         self.niter = 0
         self.update_density_and_potential = True
         self.fix_fermi_level = False
-        if getattr(eigensolver, 'name', None) == 'etdm-lcao':
-            eigensolver.occ_calc = occ_calc
 
     def __repr__(self):
         return 'SCFLoop(...)'
@@ -96,19 +94,16 @@ class SCFLoop:
             eig_error, wfs_error, energies = self.eigensolver.iterate(
                 ibzwfs, density, potential,
                 self.hamiltonian, pot_calc, energies)
-            if getattr(self.eigensolver, 'name', None) == 'etdm-lcao':
+            if self.eigensolver.updates_density_and_potential:
                 # Directopt needs to update the density and potential
                 # at the current step
                 dens_error = self.eigensolver.dens_error
                 density = self.eigensolver.density
                 potential = self.eigensolver.potential
             nelectrons = density.nvalence - density.charge + pot_calc.charge
-            if (getattr(self.eigensolver, 'name', None) == 'etdm-lcao' and
-                    getattr(self.occ_calc.occ, 'name', None) == 'mom'):
-                # occupation numbers evaluated inside the direct optimizer
-                e_band = e_entropy = e_extrapolation = 0.0
-            else:
-                e_band, e_entropy, e_extrapolation = ibzwfs.calculate_occs(
+            e_band, e_entropy, e_extrapolation = \
+                self.eigensolver.calculate_occs(
+                    ibzwfs,
                     self.occ_calc,
                     nelectrons,
                     fix_fermi_level=self.fix_fermi_level)
@@ -124,8 +119,6 @@ class SCFLoop:
             energies.set(band=e_band,
                          entropy=e_entropy,
                          extrapolation=e_extrapolation)
-            if getattr(self.eigensolver, 'name', None) == 'etdm-lcao':
-                energies.sanity_check()
 
             ctx = SCFContext(
                 log, self.niter, energies,
@@ -159,7 +152,7 @@ class SCFLoop:
                 raise TooFewBandsError
 
             if (self.update_density_and_potential and
-                    getattr(self.eigensolver, 'name', False) != 'etdm-lcao'):
+                    not self.eigensolver.updates_density_and_potential):
                 density.update(ibzwfs, ked=pot_calc.xc.type == 'MGGA')
                 dens_error = self.mixer.mix(density)
                 potential, energies, _ = pot_calc.calculate(

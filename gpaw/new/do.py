@@ -65,11 +65,8 @@ class DirectOptimizationLcao(Eigensolver):
 
     def build_lcao(self, basis, relpos_ac,
                    cell_cv, symmetries, hamiltonian,
-                   create_occupation_number_calculator,
-                   create_mixer):
-        occ_calc = create_occupation_number_calculator()
-        mixer = create_mixer()
-
+                   occ_calc,
+                   mixer):
         return DirOptLCAO(
             basis,
             representation=self.representation,

@@ -17,6 +17,7 @@ from gpaw.new.etdm.tools import sort_orbitals_according_to_occ, \
 
 
 class DirOptLCAO(LCAOEigensolver):
+    updates_density_and_potential = True
 
     def __init__(self,
                  basis,
@@ -245,7 +246,16 @@ class DirOptLCAO(LCAOEigensolver):
             ibzwfs.calculate_occs(self.occ_calc, nelectrons)
             self.check_mom(ibzwfs, occupations, hamiltonian, pot_calc)
 
+        self.objfunc.tot_energy.sanity_check()
         return 0.0, self.objfunc.error, self.objfunc.tot_energy
+
+    def calculate_occs(self, ibzwfs, occ_calc, nelectrons,
+                       fix_fermi_level=False):
+        if getattr(occ_calc.occ, 'name', None) == 'mom':
+            # occupation numbers evaluated inside the direct optimizer
+            return 0.0, 0.0, 0.0
+        return super().calculate_occs(ibzwfs, occ_calc, nelectrons,
+                                      fix_fermi_level)
 
     def update_to_canonical_orbitals(self, wfs, hamiltonian,
                                      potential,

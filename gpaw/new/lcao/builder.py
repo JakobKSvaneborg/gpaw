@@ -76,7 +76,7 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
     def create_hamiltonian_operator(self):
         return LCAOHamiltonian(self.basis)
 
-    def create_eigensolver(self, hamiltonian):
+    def create_eigensolver(self, hamiltonian, occ_calc, mixer):
         from gpaw.dft import DefaultEigensolver
         es = self.params.eigensolver
         if isinstance(es, DefaultEigensolver):
@@ -90,8 +90,8 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
                                     self.grid.cell_cv,
                                     self.ibz.symmetries,
                                     hamiltonian,
-                                    self.create_occupation_number_calculator,
-                                    self.create_mixer)
+                                    occ_calc,
+                                    mixer)
         if getattr(eigensolver, 'name', None) == 'etdm-lcao':
             eigensolver.log = self.log
         return eigensolver

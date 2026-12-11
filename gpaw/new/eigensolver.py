@@ -15,6 +15,15 @@ from gpaw.typing import Array1D
 
 class Eigensolver:
     direct = False
+    # True if iterate() also updates the density and potential
+    # (direct minimization). The SCF loop then takes them from the
+    # eigensolver instead of recomputing them.
+    updates_density_and_potential = False
+
+    def calculate_occs(self, ibzwfs, occ_calc, nelectrons,
+                       fix_fermi_level=False):
+        return ibzwfs.calculate_occs(occ_calc, nelectrons,
+                                     fix_fermi_level=fix_fermi_level)
 
     def iterate(self,
                 ibzwfs: IBZWaveFunctions,
