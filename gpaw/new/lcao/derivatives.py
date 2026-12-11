@@ -6,7 +6,7 @@ from gpaw.new.etdm.etdm import KArray
 from gpaw.new.etdm.tools import random_a
 
 
-class DerivativesNew:
+class Derivative:
 
     def __init__(self,
                  egsolver,

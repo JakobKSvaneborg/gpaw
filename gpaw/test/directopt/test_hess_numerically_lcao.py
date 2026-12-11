@@ -3,7 +3,7 @@ import pytest
 
 from gpaw import GPAW
 from gpaw.new.etdm.tools import sort_orbitals_according_to_energies
-from gpaw.new.lcao.derivatives import DerivativesNew
+from gpaw.new.lcao.derivatives import Derivative
 
 
 @pytest.mark.parametrize('eps', [1e-7, 1e-9])
@@ -27,7 +27,7 @@ def test_hess_numerically_lcao(in_tmp_dir, gpw_files, eps):
                            hamiltonian,
                            calc._dft.pot_calc)
 
-    numder = DerivativesNew(eigensolver, eps=eps)
+    numder = Derivative(eigensolver, eps=eps)
 
     hess_n = numder.get_numerical_derivatives(
         eigensolver,
@@ -56,7 +56,7 @@ def test_hess_numerically_lcao(in_tmp_dir, gpw_files, eps):
     sort_orbitals_according_to_energies(hamiltonian, ibzwfs)
     eigensolver.update_ref_orbitals(ibzwfs, force=True)
 
-    numder = DerivativesNew(eigensolver, eps=eps)
+    numder = Derivative(eigensolver, eps=eps)
 
     hess_n = numder.get_numerical_derivatives(
         eigensolver,

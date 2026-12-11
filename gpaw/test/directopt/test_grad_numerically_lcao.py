@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from gpaw import GPAW
-from gpaw.new.lcao.derivatives import DerivativesNew
+from gpaw.new.lcao.derivatives import Derivative
 
 
 @pytest.mark.do
@@ -54,10 +54,10 @@ def test_gradient_numerically_lcao(in_tmp_dir, gpw_files):
         # Do we get consistent results regardless of randomization?
         seeds = [42, 56, 77]
 
-        num_ders = [DerivativesNew(eigensolver,
-                                   random_amat=True,
-                                   seed=seed,
-                                   update_c_ref=True) for seed in seeds]
+        num_ders = [Derivative(eigensolver,
+                               random_amat=True,
+                               seed=seed,
+                               update_c_ref=True) for seed in seeds]
 
         numerical_results = [
             der.get_numerical_derivatives(
