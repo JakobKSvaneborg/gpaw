@@ -772,7 +772,7 @@ class GPWFiles(CachedFilesHandler):
         atoms.center(vacuum=2.0)
         atoms.set_pbc(False)
         calc = self.GPAW(
-            legacy_gpaw=True,
+            legacy_gpaw=False,
             mode='lcao',
             basis='sz(dzp)',
             h=0.3,

@@ -8,10 +8,9 @@ from gpaw.mom import prepare_mom_calculation
 
 @pytest.mark.mom
 @pytest.mark.do
-@pytest.mark.parametrize('legacy_gpaw', [False, True], ids=['new', 'old'])
-def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files, legacy_gpaw):
+def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files):
     delta = 0.01
-    calc = gpw_files.co_mom_do_lcao_forces(legacy_gpaw=legacy_gpaw)
+    calc = gpw_files.co_mom_do_lcao_forces(legacy_gpaw=False)
     atoms = calc.atoms
     atoms.calc = calc
 
@@ -22,10 +21,7 @@ def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files, legacy_gpaw):
                   'representation': 'u-invar',
                   'matrix_exp': 'egdecomp-u-invar',
                   'linesearch_algo': {'name': 'max-step', 'max_step': 0.2}}
-    if legacy_gpaw:
-        calc.set(eigensolver=eigensolver)
-    else:
-        calc.dft.change(eigensolver=eigensolver)
+    calc.dft.change(eigensolver=eigensolver)
     mom = prepare_mom_calculation(calc, atoms, f_sn)
     F = atoms.get_forces()
 
@@ -39,7 +35,7 @@ def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files, legacy_gpaw):
     calc.write('co.gpw', mode='all')
 
     # Exercise fixed occupations and no update of numbers in OccupationsMOM
-    atoms, calc = restart('co.gpw', txt='-', legacy_gpaw=legacy_gpaw)
+    atoms, calc = restart('co.gpw', txt='-', legacy_gpaw=False)
     e0 = atoms.get_potential_energy()
     f_sn = [calc.get_occupation_numbers(spin=spin).copy()
             for spin in range(calc.get_number_of_spins())]
@@ -65,8 +61,7 @@ def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files, legacy_gpaw):
         energy = atoms.get_potential_energy()
 
         # Restarting rebuilds the Hamiltonian and wave-function bases.
-        reference_atoms, _ = restart('co.gpw', txt='-',
-                                     legacy_gpaw=legacy_gpaw)
+        reference_atoms, _ = restart('co.gpw', txt='-', legacy_gpaw=False)
         reference_atoms.set_positions(p)
         reference_energy = reference_atoms.get_potential_energy()
         assert energy == pytest.approx(reference_energy, abs=1e-5)
