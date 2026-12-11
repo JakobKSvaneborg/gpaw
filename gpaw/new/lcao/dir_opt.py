@@ -97,7 +97,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.iter = 0
         self.excited_state = excited_state
         self.ortho = 'gramschmidt'
-        # This should be true if the excited state is false
+        # Generate initial orbitals only for ground-state calculations
         self.need_init_orbs = True
 
         if self.excited_state:
@@ -368,7 +368,7 @@ class DirOptLCAO(LCAOEigensolver):
                 for i, wfs in enumerate(ibzwfs):
                     wfs._occ_n = self.initial_occupation_numbers[i]
 
-        # put this back to zero
+        # Reset the counter, so that the next SCF run initializes again
         self.iter = 0
 
     def get_preconditioner(self, ibzwfs, ind_up):
@@ -420,7 +420,7 @@ class DirOptLCAO(LCAOEigensolver):
         if ind_up:
             il1 = list(ind_up)
         else:
-            il1 = list(np.tril_indices(eps_n.shape[0]))  # from dirmintools
+            il1 = list(np.tril_indices(eps_n.shape[0]))
 
         hess = np.zeros(len(il1[0]), dtype=dtype)
         x = 0

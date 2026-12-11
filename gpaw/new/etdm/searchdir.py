@@ -23,7 +23,7 @@ class LBFGS:
         # init empty arrays
         self.reset()
 
-        # Initialized
+        # Scaling of the initial inverse Hessian (updated by l-bfgs-p)
         self.beta0 = 1.0
         # Key to toggle l-bfgs-p
         self.p_key = p_key
@@ -232,9 +232,10 @@ class LSR1:
         self.g_old = None
         self.a_old = None
 
-        # Arrays to store last 'memory' differences in variables and gradients
-        # ds[m] ~ change in parameters (search direction)
-        # dy[m] ~ change in gradients
+        # Arrays to store the last 'memory' update vectors
+        # du[m] ~ change in gradients scaled by 1 / (dy . dy)
+        # dj[m] ~ change in parameters minus the inverse Hessian estimate
+        #         applied to the change in gradients
         self.du = ['None'] * self.memory
         self.dj = ['None'] * self.memory
         self.yj_k = np.zeros(self.memory)

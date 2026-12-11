@@ -28,10 +28,6 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         super().__init__(ndim, occ_un, dtype, self._representation,
                          self.matrix_exp, comm=ibzwfs.domain_comm)
 
-        # initialize stored values
-        self._energy = None
-        self._gradient = None
-
     @property
     def kpt_comm(self):
         return self.ibzwfs.kpt_comm
