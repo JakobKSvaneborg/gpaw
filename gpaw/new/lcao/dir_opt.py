@@ -29,9 +29,7 @@ class DirOptLCAO(LCAOEigensolver):
                                   'max_step': 0.25},
                  excited_state=False
                  ):
-
         """Class for direct orbital optimization in LCAO mode
-
         Args:
             basis : basis set
             occ_calc : occupation number calculator

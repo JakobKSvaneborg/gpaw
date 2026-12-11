@@ -25,8 +25,7 @@ class ETDM:
         searchdir_algo='l-bfgs',
         mode='lcao',
         linesearch_algo={'name': 'max-step',
-                                 'max_step': 0.25}
-    ):
+                                 'max_step': 0.25}):
         """
         Initialize the ETDM optimizer.
 
