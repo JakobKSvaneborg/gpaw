@@ -91,27 +91,27 @@ def sort_orbitals_according_to_energies(hamiltonian, ibzwfs, mom=None):
 def excite(calc, i, a, spin=(0, 0), sort=False):
     """Helper function to initialize a variational excited state calculation.
 
-    Promote an electron from homo + i of k-point spin[0] to lumo + a of
-    k-point spin[1].
+    At the first k-point, promote an electron from homo + i of spin[0]
+    to lumo + a of spin[1].
 
     Parameters
     ----------
     calc: GPAW instance
-        GPAW calculator object.
+        GPAW New calculator object.
     i: int
         Subtract 1 from the occupation number of the homo + i orbital of
-        k-point spin[0]. E.g. if i=-1, an electron is removed from the
+        spin[0]. E.g. if i=-1, an electron is removed from the
         homo - 1 orbital.
     a: int
-        Add 1 to the occupation number of the lumo + a orbital of k-point
-        spin[1]. E.g. if a=1, an electron is added to the lumo + 1 orbital.
+        Add 1 to the occupation number of the lumo + a orbital of spin[1],
+        using the lumo index of spin[0]. E.g. if a=1, an electron is added
+        to the lumo + 1 orbital.
     spin: tuple of two int
-        spin[0] is the k-point from which an electron is removed and spin[1]
-        is the k-point where an electron is added.
+        spin[0] is the spin channel from which an electron is removed and
+        spin[1] is the spin channel where an electron is added.
     sort: bool
-        If True, sort the orbitals in the wfs object according to the new
-        occupation numbers, and modify the f_n attribute of the kpt objects.
-        Default is False.
+        If True, sort the LCAO orbitals according to the new occupation
+        numbers and update the stored occupations. Default is False.
 
     Returns
     -------
@@ -120,8 +120,10 @@ def excite(calc, i, a, spin=(0, 0), sort=False):
         mom.prepare_mom_calculation to initialize an excited state calculation
         with MOM.
     """
-    f_sn = [calc.get_occupation_numbers(spin=s).copy()
-            for s in range(calc.wfs.nspins)]
+    ibzwfs = calc.dft.ibzwfs
+    weight = ibzwfs.ibz.weight_k[0] * ibzwfs.spin_degeneracy
+    f_sn = [weight * calc.get_occupation_numbers(spin=s, raw=True)
+            for s in range(ibzwfs.nspins)]
 
     f_n0 = np.asarray(f_sn[spin[0]])
     lumo = len(f_n0[f_n0 > 0])
@@ -131,14 +133,12 @@ def excite(calc, i, a, spin=(0, 0), sort=False):
     f_sn[spin[1]][lumo + a] += 1.0
 
     if sort:
-        for s in spin:
-            for wfs in calc.ibzwfs_wfs_u:
-                if wfs.s == s:
-                    wfs.myocc_n = f_sn[s]
-                    changedocc = sort_orbitals_according_to_occ_wfs(
-                        calc.ibzwfs, wfs)[0]
-                    if changedocc:
-                        f_sn[s] = wfs.myocc_n
+        for wfs in ibzwfs:
+            if wfs.k == 0 and wfs.spin in spin:
+                wfs._occ_n = f_sn[wfs.spin] / weight
+                sort_orbitals_according_to_occ_wfs(ibzwfs, wfs)
+        f_sn = [weight * calc.get_occupation_numbers(spin=s, raw=True)
+                for s in range(ibzwfs.nspins)]
 
     return f_sn
 

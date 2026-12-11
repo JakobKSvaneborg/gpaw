@@ -23,7 +23,6 @@ class ETDM:
         tolerance=5.0e-4,
         update_ref=False,
         searchdir_algo='l-bfgs',
-        mode='lcao',
         linesearch_algo={'name': 'max-step',
                                  'max_step': 0.25}):
         """
@@ -67,8 +66,7 @@ class ETDM:
         """
 
         self.objfunc = objfunc
-        self.mode = mode
-        self.max_step_lenght = linesearch_algo['max_step']
+        self.max_step_length = linesearch_algo['max_step']
 
         # Initialize LBFGS search direction algorithm
         # `searchdir_algo` keeps track of the search direction `p_u`
@@ -142,9 +140,9 @@ class ETDM:
         self.searchdir_algo.search_dir.a_ux = p_u.a_ux
 
         # Scale step to prevent too large updates
-        if strength > self.max_step_lenght:
+        if strength > self.max_step_length:
             # Scale the search direction
-            p_u *= self.max_step_lenght / strength
+            p_u *= self.max_step_length / strength
 
         # Update the parameters
         if self._update_ref:

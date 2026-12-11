@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from gpaw.directmin.tools import excite
 from gpaw.mom import prepare_mom_calculation
+from gpaw.new.etdm.tools import excite
 
 
 @pytest.mark.mom
