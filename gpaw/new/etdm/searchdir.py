@@ -121,7 +121,6 @@ class LBFGS:
 
             # Step 3: Stability check
             if self.rho[m] < 0:
-                # BUG ALSO CHECK WITH NO SIC
                 self.__init__(memory=self.memory, p_key=self.p_key)
                 return self.update(a_cur, g_cur, precond=precond,
                                    displacement=displacement)
@@ -132,7 +131,6 @@ class LBFGS:
             # First loop: backward over stored vectors
             k = self.memory - 1
             alpha = np.zeros_like(self.rho)
-            # print("k at the start:", k)
             while k > -1:
                 # Circular indexing over memory
                 c_ind = (k + m + 1) % self.memory
@@ -241,9 +239,8 @@ class LSR1:
         self.dj = ['None'] * self.memory
         self.yj_k = np.zeros(self.memory)
 
-        # here or above?
         self.phi_k = np.zeros(shape=self.memory)
-        self.phi_k.fill(1.0)  # FOR NOW DO NOT USE IT
+        self.phi_k.fill(1.0)
 
     def update(self, a_cur, g_cur, *, precond=None, displacement=None):
         """
@@ -254,7 +251,6 @@ class LSR1:
         and previous variables.
         """
 
-        # IS THIS OUTSIDE? ALWAYS DONE??
         # preconditioning and initial search direction
         self.search_dir = g_cur.copy()
         if precond is not None:
@@ -284,7 +280,6 @@ class LSR1:
                        else displacement.copy())
             self.dy = g_cur - self.g_old
 
-            # BY_K HAS TO BE DEFINED, IS IT A KARRAY? probably
             if precond is not None:
                 by_k = self.g_old.copy()
                 by_k.a_ux = apply_precond(precond.a_ux, self.dy.a_ux)
@@ -310,8 +305,6 @@ class LSR1:
             else:
                 self.du[m] = self.dy * 1.0e15
 
-            # OTHER METHODS HERE(?)
-
             self.search_dir = self.update_bv(self.search_dir,
                                              g_cur, self.du, self.dj,
                                              self.yj_k, np.maximum(
@@ -326,7 +319,6 @@ class LSR1:
             self.local_iter += 1
 
         # Return updated search direction
-        # this is giving problems, becomes none
         self.search_dir *= -1
 
         return self.search_dir
@@ -343,7 +335,6 @@ class LSR1:
         alpha = np.zeros(self.memory)
 
         for c_ind in range(i_0, i_m):
-            # yr = self.dy[c_ind] @ self.search_dir
             uv = du[c_ind] @ dy
             jv = dj[c_ind] @ dy
             alpha = jv - yj_k[c_ind] * uv
@@ -351,7 +342,6 @@ class LSR1:
             beta_p = dj[c_ind] * uv + du[c_ind] * alpha
             beta_ms = dj[c_ind] * (jv / yj_k[c_ind])
             # Update search direction with alpha and beta corrections
-            # self.search_dir += self.ds[c_ind] * (alpha[c_ind] - beta)
             phi = 0.0
             beta = (1.0 - phi) * beta_ms + phi * beta_p
             bv += beta

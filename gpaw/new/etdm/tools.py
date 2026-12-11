@@ -1,8 +1,6 @@
 import numpy as np
 import scipy.linalg as lalg
 
-# put mom excite here
-
 
 def get_ndim(ibzwfs):
 

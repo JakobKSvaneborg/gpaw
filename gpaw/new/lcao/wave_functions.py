@@ -404,13 +404,7 @@ class LCAOWaveFunctions(WaveFunctions, XP):
     def orthonormalize(self, work_array_nX=None, type='gramschmidt'):
         """ Orthonormalize """
         assert type == 'gramschmidt' or type == 'loewdin'
-        # i don't know what this does
         self.orthonormalized = False
-        # if kpt is None:
-        #    for kpt in self.kpt_u:
-        #        self.orthonormalize(kpt)
-        #    self.orthonormalized = True
-        #    return
         if type == 'loewdin':
             self.C_nM.data[:] = loewdin_lcao(self.C_nM.data,
                                              self.S_MM.data.conj())

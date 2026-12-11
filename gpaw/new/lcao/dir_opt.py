@@ -145,7 +145,6 @@ class DirOptLCAO(LCAOEigensolver):
                     wfs.eig_n = np.einsum('nM,nM->n', c_nm @ h_mm.data,
                                           c_nm.conj()).real
 
-        # this also does not need to be done if they are read
         nelectrons = density.nvalence - density.charge + pot_calc.charge
         ibzwfs.calculate_occs(self.occ_calc, nelectrons)
 
@@ -384,26 +383,19 @@ class DirOptLCAO(LCAOEigensolver):
             beta0 = 1.0
             gamma = 0.0
 
-        # print('self.beta')
-        # print(beta0)
         if not self.precond:
             self.hess = [self.get_approx_analytical_hessian(
                 wfs, ibzwfs.dtype, ind_up.a_ux[i])
                 for i, wfs in enumerate(ibzwfs)]
         prec = []
-        # self.hess = []
 
         for i, wfs in enumerate(ibzwfs):
             w = ((2.0 / wfs.nspins) * wfs.weight) / (3.0 - wfs.nspins)
             hess = self.hess[i]
 
-            # self.hess.append(hess)
-
             precond = np.zeros_like(hess)
 
             correction = w * gamma * beta0 ** (-1)
-            # print('beta0')
-            # print(beta0)
             if self.searchdir_algo_name != 'l-bfgs-p':
                 correction = np.zeros_like(hess)
                 zeros = abs(hess) < 1.0e-4

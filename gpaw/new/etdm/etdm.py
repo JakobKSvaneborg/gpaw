@@ -141,13 +141,10 @@ class ETDM:
         # strength = self.objfunc.kpt_comm.sum(strength.real) ** 0.5
         strength = (p_u @ p_u)**0.5
 
-        # p_u = np.array(p_u.a_ux)
-
         self.searchdir_algo.search_dir.a_ux = p_u.a_ux
 
         # Scale step to prevent too large updates
         alpha = np.minimum(self.max_step_lenght / strength, 1.0)
-        # p_u[:] = alpha * p_u  # Scale the search direction
         p_u *= alpha  # Scale the search direction
 
         # Update the parameters

@@ -213,7 +213,7 @@ class Eigensolver(Parameter):
             'rmm-diis': RMMDIIS,
             'etdm-fdpw': DirectOptimization,
             'etdm-lcao': DirectOptimizationLcao,
-            'etdm': DirectOptimizationLcao,  # temporary!
+            'etdm': DirectOptimizationLcao,
             'ppcg': PPCG,
             'lcao': LCAOEigensolver,
             'hybrid-lcao': HybridLCAOEigensolver,
