@@ -128,6 +128,7 @@ class DirOptLCAO(LCAOEigensolver):
             for wfs in ibzwfs:
                 if not wfs.has_eigs:
                     h_mm = matrix_calculator.calculate_matrix(wfs)
+                    wfs.domain_comm.broadcast(h_mm.data, 0)
                     c_nm = wfs.C_nM.data
                     wfs.eig_n = np.einsum('nM,nM->n', c_nm @ h_mm.data,
                                           c_nm.conj()).real
@@ -254,6 +255,7 @@ class DirOptLCAO(LCAOEigensolver):
         matrix_calculator = \
             hamiltonian.create_hamiltonian_matrix_calculator(potential)
         h_mm = matrix_calculator.calculate_matrix(wfs)
+        wfs.domain_comm.broadcast(h_mm.data, 0)
 
         if update_orb_to_canonical:
             # Diagonalize entire Hamiltonian matrix
@@ -327,7 +329,6 @@ class DirOptLCAO(LCAOEigensolver):
         ibzwfs.calculate_occs(self.occ_calc, nelectrons)
         sort_orbitals_according_to_occ(ibzwfs, mom=mom)
         self.update_ref_orbitals(ibzwfs, force=True)
-        self.objfunc.f_n = ibzwfs.get_all_eigs_and_occs(broadcast=False)[1]
 
         shuttle = {'ibzwfs': ibzwfs,
                    'density': self.density,

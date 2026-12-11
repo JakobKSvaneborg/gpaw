@@ -16,12 +16,12 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         self._representation = representation
         ndim = get_ndim(ibzwfs)
         dtype = self.ibzwfs.dtype
-        self.f_n = ibzwfs.get_all_eigs_and_occs(broadcast=False)[1]
+        occ_un = [wfs.occ_n for wfs in ibzwfs]
         self.matrix_exp = matrix_exp
         self.use_egdecomp = self.matrix_exp == 'egdecomp'
         self.mixer = mixer
 
-        super().__init__(ndim, self.f_n, dtype, self._representation,
+        super().__init__(ndim, occ_un, dtype, self._representation,
                          self.matrix_exp)
 
         # initialize stored values
@@ -65,9 +65,9 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         self.error = 0.0
         h_unn = []
 
-        for wfs in ibzwfs:
+        for a, wfs in zip(a_vec_u, ibzwfs, strict=True):
             h_nn = self.matrix_calculator.calculate_matrix(wfs)
-
+            wfs.domain_comm.broadcast(h_nn.data, 0)
             h_nn.tril2full()
 
             hc_mn, h_ij, h_ia =\
@@ -84,7 +84,7 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
                 h_unn.append(h_ij)
 
             else:
-                ind_up = a_vec_u[wfs.spin].ind_up
+                ind_up = a.ind_up
                 if self._representation == 'u-invar':
                     h_ij = h_ia
                 else:
