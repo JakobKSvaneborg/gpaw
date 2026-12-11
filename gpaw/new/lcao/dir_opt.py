@@ -129,6 +129,11 @@ class DirOptLCAO(LCAOEigensolver):
         # The orbitals are rotated among all bands
         if ibzwfs.nbands != self.basis.Mmax:
             raise ValueError("Please use: nbands='nao'")
+        # The energy functional is valid only for fixed occupation numbers
+        if getattr(self.occ_calc.occ, 'name', None) not in ['fixed-uniform',
+                                                            'mom']:
+            raise ValueError(
+                "Please use: occupations={'name': 'fixed-uniform'}")
 
         # Generate initial orbitals only when none are available
         # Reuse and orthonormalize existing orbitals, also after atomic moves
