@@ -361,5 +361,5 @@ def apply_precond(prec, xx, const=1.0):
                                   1.0j * p[k].imag * x[k].imag))
             else:
                 y.append(const * p[k] * x[k])
-        yy.append(np.array(y))
+        yy.append(np.array(y) if y else np.empty_like(x))
     return yy

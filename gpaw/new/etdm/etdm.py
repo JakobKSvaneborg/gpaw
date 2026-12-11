@@ -144,8 +144,8 @@ class ETDM:
         self.searchdir_algo.search_dir.a_ux = p_u.a_ux
 
         # Scale step to prevent too large updates
-        alpha = np.minimum(self.max_step_lenght / strength, 1.0)
-        p_u *= alpha  # Scale the search direction
+        if strength > self.max_step_lenght:
+            p_u *= self.max_step_lenght / strength  # Scale the search direction
 
         # Update the parameters
         if self._update_ref:

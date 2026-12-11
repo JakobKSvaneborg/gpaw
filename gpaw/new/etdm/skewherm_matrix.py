@@ -112,8 +112,8 @@ class SkewHermitian:
             # occupied-unoccupied block
             ind_up_uinv1, ind_up_uinv2 = \
                 np.indices((self._nocc, (self._ndim - self._nocc)))
-            return ((np.concatenate(ind_up_uinv1)).tolist(),
-                    (np.concatenate(ind_up_uinv2 + self._nocc)).tolist())
+            return (ind_up_uinv1.ravel().tolist(),
+                    (ind_up_uinv2 + self._nocc).ravel().tolist())
         elif self._representation == 'sparse':
             # Independent elements of the N * M matrix made
             # of the occupied-occupied and occupied-unoccupied blocks

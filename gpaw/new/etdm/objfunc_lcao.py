@@ -69,13 +69,14 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         h_unn = []
 
         for a, wfs in zip(a_vec_u, ibzwfs, strict=True):
+            representation = a.representation
             h_nn = self.matrix_calculator.calculate_matrix(wfs)
             wfs.domain_comm.broadcast(h_nn.data, 0)
             h_nn.tril2full()
 
             hc_mn, h_ij, h_ia =\
                 self.get_ham_in_mol_orb_repr(h_nn.data, wfs,
-                                             self._representation,
+                                             representation,
                                              self.use_egdecomp)
 
             self.error += wfs.weight * self.get_residual_error(
@@ -89,15 +90,15 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
 
             else:
                 ind_up = a.ind_up
-                if self._representation == 'u-invar':
+                if representation == 'u-invar':
                     h_ij = h_ia
                 else:
-                    if self._representation == 'full' and wfs.dtype == complex:
+                    if representation == 'full' and wfs.dtype == complex:
                         indl = np.tril_indices(h_ij.shape[0], -1)
                     else:
                         indl = np.tril_indices(h_ij.shape[0])
                     h_ij[indl] = np.inf
-                    if self._representation == 'sparse':
+                    if representation == 'sparse':
                         h_ij = np.concatenate((h_ij, h_ia), axis=1)
                 h_ij = h_ij.ravel()
                 h_ij = h_ij[h_ij != np.inf]
