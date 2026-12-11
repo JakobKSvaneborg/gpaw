@@ -44,11 +44,9 @@ class DirectOptimizationLcao(Eigensolver):
                  update_ref_orbitals_counter=20,
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
-                 converge_unocc: bool = False,
                  excited_state=False
                  ):
 
-        self.converge_unocc = converge_unocc
         self.representation = representation
         self.matrix_exp = matrix_exp
         self.update_ref_orbitals_counter = update_ref_orbitals_counter
@@ -57,8 +55,7 @@ class DirectOptimizationLcao(Eigensolver):
         self.excited_state = excited_state
 
     def todict(self):
-        return {'converge_unocc': self.converge_unocc,
-                'representation': self.representation,
+        return {'representation': self.representation,
                 'matrix_exp': self.matrix_exp,
                 'update_ref_orbitals_counter':
                     self.update_ref_orbitals_counter,

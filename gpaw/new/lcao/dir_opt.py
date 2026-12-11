@@ -48,7 +48,7 @@ class DirOptLCAO(LCAOEigensolver):
                 matrix for the exponential transformation.
                 Can be one of 'pade-approx' or 'egdecomp'
                 Defaults to 'pade-approx'.
-            searchdir_algo: str
+            searchdir_algo: str or dict
                 Search direction algorithm. Can be one of the algorithms
                 available in searchdir.py:
                 'l-bfgs': Limited-memory BFGS
@@ -193,7 +193,8 @@ class DirOptLCAO(LCAOEigensolver):
         self.etdm = ETDM(self.objfunc, a_u_init,
                          mode='lcao',
                          update_ref=False,
-                         searchdir_algo=self.searchdir_algo_name,
+                         searchdir_algo=(self.searchdir_algo or
+                                         self.searchdir_algo_name),
                          linesearch_algo=self.linesearch_algo)
 
         self.precond = False

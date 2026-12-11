@@ -75,22 +75,20 @@ class ETDM:
         # and performs the quasi-Newton update.
 
         def searchdir_algo_type(searchdir):
+            kwargs = {}
             if isinstance(searchdir, dict):
                 name = searchdir['name']
-                if name == 'l-bfgs-p':
-                    return LBFGS(p_key=True, memory=searchdir['memory'])
-                elif name == 'l-bfgs':
-                    return LBFGS(p_key=False, memory=searchdir['memory'])
-                elif name == 'LSR1' or name == 'LSR1P':
-                    return LSR1(memory=searchdir['memory'])
+                if 'memory' in searchdir:
+                    kwargs['memory'] = searchdir['memory']
             else:
                 name = searchdir
-                if name == 'l-bfgs-p':
-                    return LBFGS(p_key=True)
-                elif name == 'l-bfgs':
-                    return LBFGS(p_key=False)
-                elif name == 'LSR1' or name == 'LSR1P':
-                    return LSR1()
+            if name == 'l-bfgs-p':
+                return LBFGS(p_key=True, **kwargs)
+            elif name == 'l-bfgs':
+                return LBFGS(p_key=False, **kwargs)
+            elif name == 'LSR1' or name == 'LSR1P':
+                return LSR1(**kwargs)
+            raise ValueError(f'Unknown searchdir_algo: {name}')
 
         self.searchdir_algo = searchdir_algo_type(searchdir_algo)
 
