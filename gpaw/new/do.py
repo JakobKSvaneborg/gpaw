@@ -27,6 +27,7 @@ class DirectOptimization(Eigensolver):
               setups,
               atoms):
         return DirOptPWFD(
+            converge_unocc=self.converge_unocc,
             convergence=convergence,
             hamiltonian=hamiltonian,
             domain_band_comm=domain_band_comm,
