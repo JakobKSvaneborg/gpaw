@@ -143,7 +143,8 @@ class ETDM:
 
         # Scale step to prevent too large updates
         if strength > self.max_step_lenght:
-            p_u *= self.max_step_lenght / strength  # Scale the search direction
+            # Scale the search direction
+            p_u *= self.max_step_lenght / strength
 
         # Update the parameters
         if self._update_ref:
