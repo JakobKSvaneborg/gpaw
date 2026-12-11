@@ -187,8 +187,7 @@ class DirOptLCAO(LCAOEigensolver):
                          mode='lcao',
                          update_ref=False,
                          searchdir_algo=self.searchdir_algo_name,
-                         linesearch_algo=self.linesearch_algo,
-                         )
+                         linesearch_algo=self.linesearch_algo)
 
         self.precond = False
         self.iter += 1
@@ -198,8 +197,8 @@ class DirOptLCAO(LCAOEigensolver):
                 density: Density,
                 potential: Potential,
                 hamiltonian: Hamiltonian,
-                pot_calc,
-                energies) -> tuple[float, float, DFTEnergies]:
+                pot_calc=None,
+                energies=None) -> tuple[float, float, DFTEnergies]:
         """
         One iteration of direct optimization for LCAO
         """

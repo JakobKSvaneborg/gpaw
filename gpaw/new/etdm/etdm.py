@@ -18,7 +18,7 @@ class ETDM:
     def __init__(
         self,
         objfunc,
-        a_u_init: np.ndarray,
+        a_u_init: 'KArray | list[np.ndarray] | np.ndarray',
         maxiter=100,
         tolerance=5.0e-4,
         update_ref=False,
@@ -34,8 +34,9 @@ class ETDM:
         objfunc : ObjectiveFunctionETDM
             The objective function to optimize. Must provide `.energy`
             and `.gradient` and accept updates via `a_vec_u`.
-        a_u_init : ndarray
-            Initial parameter vector for the optimization.
+        a_u_init : KArray, list or ndarray
+            Initial parameter vector for the optimization
+            (one vector for each k-point, stored as a KArray).
         maxiter : int
             Maximum number of optimization iterations.
         tolerance : float
