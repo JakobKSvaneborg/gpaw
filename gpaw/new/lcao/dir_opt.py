@@ -3,6 +3,7 @@ from copy import copy
 import numpy as np
 import warnings
 from gpaw import BadParallelization
+from gpaw.mixer.base import BaseMixer
 from gpaw.new.energies import DFTEnergies
 from gpaw.new.ibzwfs import IBZWaveFunctions
 from gpaw.new.density import Density
@@ -91,6 +92,10 @@ class DirOptLCAO(LCAOEigensolver):
             self.searchdir_algo_name = searchdir_algo
 
         self.occ_calc = occ_calc
+        # Density mixing would make energy and gradient inconsistent
+        if type(mixer) is not BaseMixer:
+            raise ValueError(
+                "Please use: mixer={'backend': 'no-mixing'}")
         self.mixer = mixer
         self.log = None
         self.linesearch_algo = linesearch_algo
@@ -120,6 +125,9 @@ class DirOptLCAO(LCAOEigensolver):
         if ibzwfs.band_comm.size > 1:
             raise BadParallelization(
                 'Band parallelization is not supported')
+        # The orbitals are rotated among all bands
+        if ibzwfs.nbands != self.basis.Mmax:
+            raise ValueError("Please use: nbands='nao'")
 
         # Generate initial orbitals only when none are available
         # Reuse and orthonormalize existing orbitals, also after atomic moves
