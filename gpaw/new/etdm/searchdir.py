@@ -332,7 +332,8 @@ class LSR1:
         # First loop: backward over stored vectors
         alpha = np.zeros(self.memory)
 
-        for c_ind in range(i_0, i_m):
+        for i in range(i_0, i_m):
+            c_ind = i % self.memory
             uv = du[c_ind] @ dy
             jv = dj[c_ind] @ dy
             alpha = jv - yj_k[c_ind] * uv
