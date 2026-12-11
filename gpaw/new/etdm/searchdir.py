@@ -266,9 +266,6 @@ class LSR1:
             self.du = [0.0 * g_cur for _ in range(self.memory)]
             self.dj = [0.0 * g_cur for _ in range(self.memory)]
 
-            # self.ds = [0.0 * g_cur for _ in range(self.memory)]
-            # self.dy = [0.0 * g_cur for _ in range(self.memory)]
-
             # Increment iteration counter
             self.local_iter += 1
 
