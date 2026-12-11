@@ -766,10 +766,8 @@ class ASECalculator:
         pass
 
     def set(self, eigensolver):
-        assert (eigensolver.pop('name') == 'etdm-fdpw' or
-                eigensolver.pop('name') == 'etdm-lcao')
-        self.dft.scf_loop.eigensolver = self.dft.scf_loop.eigensolver.new(
-            **eigensolver)
+        assert eigensolver['name'] in ['etdm-fdpw', 'etdm-lcao']
+        self.dft.change(eigensolver=eigensolver)
 
     def todict(self):
         return self.params.todict()
