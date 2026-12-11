@@ -153,8 +153,9 @@ class LCAOHamiltonian(Hamiltonian):
         e_kin = 0.0
         f = wfs.myocc_n > 1e-10
         x_nn = np.dot(wfs.C_nM.data[f],
-                      np.dot(wfs.T_MM.data, wfs.C_nM.data[f].T.conj())).real
-        k = 2 * (1 / wfs.nspins)
+                      np.dot(wfs.T_MM.data.conj(),
+                             wfs.C_nM.data[f].T.conj())).real
+        k = 2 * (1 / wfs.nspins) * wfs.weight
         e_kin += np.einsum('i,ii->', k * wfs.myocc_n[f], x_nn)
 
         if not skip_sum:

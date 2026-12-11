@@ -81,7 +81,7 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
             self.error += wfs.weight * self.get_residual_error(
                 wfs, hc_mn, h_ij)
 
-            k = 2 / wfs.nspins
+            k = 2 / wfs.nspins * wfs.weight
             f_n = k * wfs.myocc_n
             if self.use_egdecomp:
                 h_ij = f_n * h_ij
@@ -194,7 +194,7 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
                                 full_ham):
 
         """
-        H = (C_nM @ H_MM @ C_nM.T.conj()).conj()
+        H = C_nM.conj() @ H_MM @ C_nM.T
         for sparse and u_inv representation we calculate
         H_ij and H_ia, where i,j -- occupied and a - virtual
         H_ij is really needed only to calculate the residual later
@@ -212,11 +212,11 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
 
         if representation in ['sparse', 'u-invar'] \
                 and not full_ham:
-            hc_mn = h_mm.conj() @ c_nm[:occ].T
+            hc_mn = h_mm @ c_nm[:occ].T
             h_ij = hc_mn.T.conj() @ c_nm[:occ].T
             h_ia = hc_mn.T.conj() @ c_nm[occ:].T
         else:
-            hc_mn = h_mm.conj() @ c_nm.T
+            hc_mn = h_mm @ c_nm.T
             h_ij = c_nm.conj() @ hc_mn
             h_ia = h_ij[:occ][:, occ:]
 
@@ -235,7 +235,7 @@ class LCAOObjectiveFunction(ObjectiveFunctionETDM):
         # calculate residual
         S_MM = wfs.S_MM.data
         hc_mn = hc_mn[:, :occ] - \
-            S_MM.conj() @ c_nm[:occ].T @ h_ij[:occ, :occ]
+            S_MM @ c_nm[:occ].T @ h_ij[:occ, :occ]
         norm = sum(hc_mn.conj() * hc_mn * f_n[:occ])
         error = sum(norm.real)
         return error

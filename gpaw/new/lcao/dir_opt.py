@@ -142,7 +142,7 @@ class DirOptLCAO(LCAOEigensolver):
                     h_mm = matrix_calculator.calculate_matrix(wfs)
                     wfs.domain_comm.broadcast(h_mm.data, 0)
                     c_nm = wfs.C_nM.data
-                    wfs.eig_n = np.einsum('nM,nM->n', c_nm @ h_mm.data,
+                    wfs.eig_n = np.einsum('nM,nM->n', c_nm @ h_mm.data.conj(),
                                           c_nm.conj()).real
 
         nelectrons = density.nvalence - density.charge + pot_calc.charge
@@ -273,7 +273,7 @@ class DirOptLCAO(LCAOEigensolver):
         """
         Choose canonical orbitals
         """
-        l_nn = c_nm @ h_mm @ c_nm.conj().T
+        l_nn = c_nm @ h_mm.conj() @ c_nm.conj().T
         eps, w = np.linalg.eigh(l_nn)
         return w.T.conj() @ c_nm, eps
 
@@ -413,7 +413,7 @@ class DirOptLCAO(LCAOEigensolver):
         Calculate the following diagonal approximation to the Hessian:
         h_{lm, lm} = -2.0 * (eps_n[l] - eps_n[m]) * (f[l] - f[m])
         """
-        k = 2 / wfs.nspins
+        k = 2 / wfs.nspins * wfs.weight
         f_n = k * wfs.myocc_n
         eps_n = wfs.myeig_n
 
