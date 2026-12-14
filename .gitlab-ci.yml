@@ -537,6 +537,8 @@ lint:
     - echo "compileall"
     - python --version
     - python -We:invalid -m compileall -f -q gpaw/
+    - pip install sphinx-lint
+    - sphinx-lint doc/
     - echo "flake8"
     - pip install flake8
     - flake8 --version
