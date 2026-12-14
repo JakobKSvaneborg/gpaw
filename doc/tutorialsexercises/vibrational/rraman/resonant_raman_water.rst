@@ -37,7 +37,7 @@ Static Raman from polarizabilities
 ==================================
 
 The photon energy of the excitation laser in Raman experiments is often
-well below electronic excitations of the molecules. Then the 
+well below electronic excitations of the molecules. Then the
 approximation to obtain Raman spectra from static polarizabilities
 is valid. Here, we use the static polarizability obtained from external electric fields.
 

@@ -81,7 +81,7 @@ I am slightly  conservative or need ``libvwdxc``.
   memory.  You may also have to use this version if you want the
   functionality from ``libvwdxc`` library, but be aware that many vad
   der Waals potentials do not use ``libvwdxc``.
-  
+
 
 **IMPORTANT:**  You do *not* need to load Python, ASE, matplotlib etc.
 Loading GPAW pulls all that stuff in, in versions consistent with the
@@ -208,7 +208,7 @@ fosscuda-2020b (*)  fosscuda-2020b
                     GCCcore-10.2.0
 ==================  ==================================
 
-(*) For use on the GPU nodes, so only available on the sm3090 and xeon40 
+(*) For use on the GPU nodes, so only available on the sm3090 and xeon40
 partitions.  Newer toolchains do not use a special toolchain for this.
 
 If your ``module load XXX`` commands give warnings about reloaded

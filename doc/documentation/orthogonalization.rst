@@ -38,14 +38,14 @@ Gram-Schmidt procedure
 
 The traditional sequential Gram-Schmidt orthogonalization procedure is
 not very efficient, so we do some linear algebra to allow us to use
-efficient matrix-matrix products.  
+efficient matrix-matrix products.
 
 Let `\tilde{\mathbf{\Psi}}_0` be the non-orthogonal wave functions.
 We calculate the overlap matrix:
 
 .. math::
 
-   \mathbf{S} = 
+   \mathbf{S} =
    \Delta v
    \tilde{\mathbf{\Psi}}_0^T \hat{\mathbf{O}} \tilde{\mathbf{\Psi}}_0,
 

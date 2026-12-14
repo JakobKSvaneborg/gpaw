@@ -25,7 +25,7 @@ monopole component, while `\alpha = 1` corresponds to a dipole
 component, and likewise for `\alpha'`. These components are given
 by
 
-.. math:: 
+.. math::
    :label: eq_chi_alpha
 
       \widetilde{\chi}_{\alpha \alpha'} (q_\parallel, \omega) = \int \int \mathrm{d}z \mathrm{d}z'  (z-z_c)^\alpha  \widetilde{\chi}(z, z', q_\parallel, \omega) (z'-z_c)^{\alpha'},
@@ -43,7 +43,7 @@ Expressed in a plane-wave basis, we have
 
 .. math::
 
-   \widetilde{\chi}(\mathbf{r}, \mathbf{r}', q_\parallel, \omega) 
+   \widetilde{\chi}(\mathbf{r}, \mathbf{r}', q_\parallel, \omega)
    	= \frac{1}{\Omega} \sum_{\mathbf{G} \mathbf{G}'} e^{i(\mathbf{q}_\parallel + \mathbf{G})\cdot \mathbf{r}} \widetilde{\chi}_{\mathbf{G}\mathbf{G}'}(q_\parallel, \omega) e^{-i(\mathbf{q}_\parallel + \mathbf{G'})\cdot \mathbf{r}'},
 
 `\Omega` being the volume of the supercell. Integrating over the
@@ -53,7 +53,7 @@ plane corresponds to taking
 
 .. math::
 
-   \widetilde{\chi}(z, z', q_\parallel, \omega) = \frac{1}{L} 
+   \widetilde{\chi}(z, z', q_\parallel, \omega) = \frac{1}{L}
    	 \sum_{G_z G_z'} e^{iG_z z} \widetilde{\chi}_{G_z G_z'}(q_\parallel, \omega) e^{-iG_z' z'}
 
 The integrals over `z` in equation :eq:`eq_chi_alpha` can then be carried out analytically, and
@@ -91,10 +91,9 @@ for simplicity, and we have then for e.g. `\chi_{DM}` that
 
 where for the last equality we made the substitution
 `z \rightarrow-z` and `z' \rightarrow- z'`. A similar result
-holds for `\chi_{MD}`. Therefore one only needs to calculate the off-diagonal elements for materials that do not have mirror symmetry. 
+holds for `\chi_{MD}`. Therefore one only needs to calculate the off-diagonal elements for materials that do not have mirror symmetry.
 
 
 .. [#andersen2015] Andersen, Kirsten, Simone Latini, and Kristian S. Thygesen.
             Dielectric genome of van der Waals heterostructures,
             *Nano letters* 15.7 (2015): 4616-4621.
-            

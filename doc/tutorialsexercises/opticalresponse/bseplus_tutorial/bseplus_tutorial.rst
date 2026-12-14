@@ -12,7 +12,7 @@ Absorption spectrum of TiO2
 BSE+ needs two kinds of ground state ``gpw``-files as input. One with fewer k-points to calculate the BSE, and one with more k-points and bands for the RPA calculations.
 
 The files created will be called ``fixed_density_calc_TiO2_bse.gpw``
-which will contain fewer k-points for the BSE calculation itself. 
+which will contain fewer k-points for the BSE calculation itself.
 Note, that BSE calculation will require many bands to calculate the screened interaction W, which
 demands a significant number of unoccupied bands.
 
@@ -23,13 +23,13 @@ This calculation will run 20mins with 80 cores.
 .. literalinclude:: gs_TiO2.py
 
 Now we are ready to perform the actual BSE+ calculation.
-We instantiate the ``BSEPlus`` object, which requires these two ``gpw``-files: one for the BSE calculation, and one for the RPA calculation. Parameters starting with ``bse_`` are related to the BSE calculation, and should be se as in a standard BSE calculation. We use 60 bands to calculate the screening (W) for BSE, and 130 bands for the RPA calculation. We shift the bandgap to match the direct band gap of TiO2, aligning the lowest peak observed in the refractive index calculated with BSE with the lowest peak in the refractive index observed in the experimental data. 
+We instantiate the ``BSEPlus`` object, which requires these two ``gpw``-files: one for the BSE calculation, and one for the RPA calculation. Parameters starting with ``bse_`` are related to the BSE calculation, and should be se as in a standard BSE calculation. We use 60 bands to calculate the screening (W) for BSE, and 130 bands for the RPA calculation. We shift the bandgap to match the direct band gap of TiO2, aligning the lowest peak observed in the refractive index calculated with BSE with the lowest peak in the refractive index observed in the experimental data.
 
 This calculation will run 2 hours with 80 cores.
 
 .. literalinclude:: BSEPlus_TiO2.py
 
-Now we can plot the results together with the experimental data which can be downloaded 
+Now we can plot the results together with the experimental data which can be downloaded
 from here :download:`tio2_n_rutile_inplane.csv` [#Jellison]_, :download:`eels_tio2_rutile.csv` [#Launay]_.
 
 .. literalinclude:: plot_TiO2.py
