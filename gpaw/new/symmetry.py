@@ -329,13 +329,16 @@ class Symmetries:
 
     def group_check(self) -> None:
         """Sanity check."""
+
+        tol_c = self.tolerance / np.linalg.norm(self.cell_cv, axis=1)
+
         for U1_cc, t1_c in zip(self.rotation_scc, self.translation_sc):
             for U2_cc, t2_c in zip(self.rotation_scc, self.translation_sc):
                 U_cc = U1_cc @ U2_cc
                 t_c = t1_c @ U2_cc + t2_c
                 for U3_cc, t3_c in zip(self.rotation_scc, self.translation_sc):
                     dt_c = t_c - t3_c
-                    if abs(dt_c - dt_c.round()).max() > 1e-10:
+                    if (abs(dt_c - dt_c.round()) > tol_c).any():
                         continue
                     if (U_cc != U3_cc).any():
                         continue
