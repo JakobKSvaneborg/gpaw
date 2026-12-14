@@ -708,7 +708,7 @@ Jun 9, 2023: :git:`23.6.0 <../23.6.0>`
 * Minimum version requirements: Python 3.7, ASE 3.22.1, NumPy 1.17.0,
   SciPy 1.6.0
 
-* New :meth:`~gpaw.calculator.GPAW.new()` method for creating new ``GPAW``
+* New :meth:`~gpaw.calculator.GPAW.new` method for creating new ``GPAW``
   objects with tweaked input parameters.  This can often be used to replace
   the use of the ``set`` method which we are planning to remove.
 
