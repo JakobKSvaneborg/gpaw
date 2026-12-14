@@ -145,9 +145,9 @@ A dzp basis set for nitrogen will have 2s and 2p valence states, each
 with two radial functions, plus a polarization function of type d, for
 a total of 5 distinct radial functions.  Each will be degenerate by
 `2l+1`, meaning that GPAW will use a total of 13 basis functions to
-represent the atom during a calculation.  Transition metals, having s-
-and d-type valence states, get a p-type polarization function and thus
-a total of 15 basis functions.
+represent the atom during a calculation.  Transition metals, having
+s- and d-type valence states, get a p-type polarization function and
+thus a total of 15 basis functions.
 
 To plot already generated basis functions, use the
 :command:`gpaw-analyse-basis` command like::

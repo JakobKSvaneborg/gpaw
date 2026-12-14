@@ -394,8 +394,9 @@ July 6, 2026: :git:`26.7.0 <../26.7.0>`
 * Added symmetry labels to symmetry-matrices in log-file
   (E, i, σ, C\ `_n`, S\ `_n`).
 
-* Removed the old stencil metric in mixing, due to it being wrong for non-
-  orthorhombic cells. The metric is now applied in reciprocal space instead.
+* Removed the old stencil metric in mixing, due to it being wrong for
+  non-orthorhombic cells. The metric is now applied in reciprocal
+  space instead.
 
 * Updated the reciprocal density metric to not deal with the G=(0,0,0)
   component in an arbitrary manner. This should ensure more consistent SCF
@@ -1571,8 +1572,8 @@ Feb 7, 2017: :git:`1.2.0 <../1.2.0>`.
   the required k-point grid necessary for convergence. See this tutorial
   :ref:`gw-2D`.
 
-* It is now possible to carry out GW calculations with eigenvalue self-
-  consistency in G. NOTE: This feature was removed after version 22.1.0.
+* It is now possible to carry out GW calculations with eigenvalue
+  self-consistency in G. NOTE: This feature was removed after version 22.1.0.
 
 * XC objects can now be specified as dictionaries, allowing GGAs and MGGAs
   with custom stencils: ``GPAW(xc={'name': 'PBE', 'stencil': 2})``
