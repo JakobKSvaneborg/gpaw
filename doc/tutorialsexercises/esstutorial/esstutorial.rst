@@ -115,7 +115,7 @@ calculated are not overwritten.
    model of the form
 
    .. math:: H=-\frac{1}{2}\sum_{abij}J_{ij}^{ab}
-	     \mathbf{S}_i^a\cdot\mathbf{S}_j^b
+             \mathbf{S}_i^a\cdot\mathbf{S}_j^b
 
    Here `\mathbf{S}_i^a` is the spin operator of magnetic atom `a` in unit
    cell `i` and `J_{ij}^{ab}` is the exchange coupling connecting the spin of
@@ -123,7 +123,7 @@ calculated are not overwritten.
    inter-sublattice one, (between the two atoms in the unit cell), and use
    the DFT energy difference calculated above to provide an estimate of the
    interactions. One must assume classical spins of `S=5/2`.
-   
+
 We will now perform a more systematic evaluation of the exchange constants
 and resulting magnon dispersion. These can be calculated from DFT using the
 so-called magnetic force theorem (MFT) [1]_. The present implementation is
@@ -164,7 +164,7 @@ calculation has finished we can extract specific exchange constants with
 the script :download:`get_Jij.py`. This essentially calculates:
 
 .. math:: J^{ab}_{0i}=\frac{1}{N_\mathbf{q}}\sum_\mathbf{q}
-	  J^{ab}(\mathbf{q})e^{i\mathbf{q}\cdot\mathbf{R}_i}
+         J^{ab}(\mathbf{q})e^{i\mathbf{q}\cdot\mathbf{R}_i}
 
 where both `\mathbf{R}_i` and `\mathbf{q}` are given in reduced coordinates
 in the script. Inspect the output
@@ -186,13 +186,13 @@ Now that we have all the exchange constants, we may calculate a refined
 magnon dispersion.
 
  * Write a script that plots the magnon dispersion of ``plot_mft.py``
-   on a 10-fold increased resolution. Hint: generate a path from 
+   on a 10-fold increased resolution. Hint: generate a path from
    ``mft_q.py`` using  ``kpts = 40``. Use the points on the path
    to calculate the Fourier transform of `J^{ab}_{0i}`, which was
    calculated in ``get_allJ.py``. The resulting `J^{ab}(\mathbf{q})`
    can be used to get the magnon dispersion as was done in
    ``plot_mft.py``.
-   
+
 .. [1] *A.I. Liechtenstein, M.I. Katsnelson, V.P. Antropov,
        and V.A. Gubanov*, JMMM **67**, 65 (1987)
 

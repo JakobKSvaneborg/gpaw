@@ -22,7 +22,7 @@ you will finish the project by performing a search for new magnetic 2D materials
 with high critical temperatures based on a database of hypothetical monolayers.
 
 .. toctree::
-   
+
    part1_ferromagnetism/text
    part2_noncollinear/text
    part3_discovery/text

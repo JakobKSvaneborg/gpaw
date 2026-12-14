@@ -18,7 +18,7 @@ webpage <ase:selfdiffusion_example>`.
 
 
 In NEB, an interpolation between an initial and a final state of a system is
-generated and optimized. We start by setting up the initial state and check that it looks ok: 
+generated and optimized. We start by setting up the initial state and check that it looks ok:
 
 .. literalinclude:: neb.py
   :start-after: snippet-setup-surface-start
@@ -35,7 +35,7 @@ Then, we optimize the structure and save it.
 Next, we make the final state by editing the relaxed initial stucture: the Au atom is moved by one
 lattice constant in the x-direction. We then optimize again and save the output in a new trajectory file.
 
-Next, we generate the final state by taking the optimised initial state and altering it: the Au atom is moved 
+Next, we generate the final state by taking the optimised initial state and altering it: the Au atom is moved
 by one lattice constant along x-axis. We then optimize again and save the output.
 
 .. literalinclude:: neb.py

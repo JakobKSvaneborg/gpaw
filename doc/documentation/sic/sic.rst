@@ -9,12 +9,12 @@ with PZ-SIC [#Perdew]_  has the following form:
 .. math:: E^{PZ-SIC}[\{n_i\}] = E^{DFA}[n] - \beta \sum_{i=1}^{N} \left(E_H[n_i] + E^{DFA}_{xc}[n_i]\right)
 
 here `E^{DFA}` - density functional approximation,
-`E_H` - Hartree energy and 
-`E^{DFA}_{xc}` - exchange correlation part of density functional approximation. 
-`n` is the total density and `n_i = |\psi_i (\mathbf{r})|^{2}` - orbital density. 
+`E_H` - Hartree energy and
+`E^{DFA}_{xc}` - exchange correlation part of density functional approximation.
+`n` is the total density and `n_i = |\psi_i (\mathbf{r})|^{2}` - orbital density.
 `\beta` is a scaling factor.
 
-The SIC functional is not a unitary invariant functional and is dependent on orbital densities. 
+The SIC functional is not a unitary invariant functional and is dependent on orbital densities.
 Therefore, the :ref:`fully variational approach <directmin>` [#Ivanov2021pwfd]_, [#Ivanov2021]_ is used to find the optimal
 orbitals which provide the ground state energy.
 

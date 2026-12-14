@@ -66,7 +66,7 @@ the experimental value here.
 .. figure:: xas_h2s_spectrum.png
    :width: 400 px
 
-There are some limitations to using this method for 2p transitions, as 
+There are some limitations to using this method for 2p transitions, as
 𝑙≠0, and it is based on the single-particle picture.
 This is particularly relevant for transition metals as Ti [Joh25]_.
 

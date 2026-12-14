@@ -61,7 +61,7 @@ get:
 .. math::
 
   \text{Im}[\langle S^{-1/2} \tilde{\phi}^a | G(E) | S^{-1/2} \tilde{\phi}^a \rangle].
-  
+
 
 
 
@@ -119,7 +119,7 @@ The S (or O) operator is defined as:
 .. math::
 
   \hat O = 1 + \sum_a \sum_{i_1 i_2} |\tilde p^a_{i_1}> O^a_{i_1 i_2}< \tilde p^q_{i_2}|
- 
+
 Where `O^a_{i_1 i_2} = <\phi ^a_{i_1}| \phi ^a_{i_2}> - <\tilde \phi ^a_{i_1}| \tilde \phi ^a_{i_2}>`
 
 Assume that `\hat O^{-1}` can be written as
@@ -132,7 +132,7 @@ Then according to [P.J. Hasnip et al, Comp. Phys. Comm. 174 (2006) 24-29 ] the c
 
 .. math::
 
-  P^a_{i_1 i_2} = -O^a_{i_1 j} ( 1 + B^a_{kl} O^a_{lm} )^{-1}_{j i_2}       
+  P^a_{i_1 i_2} = -O^a_{i_1 j} ( 1 + B^a_{kl} O^a_{lm} )^{-1}_{j i_2}
 
 .. math::
 
@@ -142,6 +142,6 @@ With summation over equal indices (except a). These formulas ignore overlap betw
 
 .. math::
 
-  <\tilde \phi_{i_1}| \hat O \hat O^{-1} \hat O |\tilde \phi_{i_2}> - \delta_{i_1 i_2} 
+  <\tilde \phi_{i_1}| \hat O \hat O^{-1} \hat O |\tilde \phi_{i_2}> - \delta_{i_1 i_2}
 
-which should be zero for all normalized, orthogonalized `\tilde \phi` 
+which should be zero for all normalized, orthogonalized `\tilde \phi`

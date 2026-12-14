@@ -208,7 +208,7 @@ plotted as a function of the spherical site radii, resulting in the
 following figure:
 
 .. image:: Fe_magnons_vs_rc.png
-	   :align: center
+           :align: center
 
 Although there does not exist a unique definition of the correct magnetic
 site volumes, there clearly seems to be a range of spherical cutoff radii
@@ -223,7 +223,7 @@ to plot the magnon dispersion along the entire band path for both of our
 chosen site geometries:
 
 .. image:: Fe_magnon_dispersion.png
-	   :align: center
+           :align: center
 
 Even though we are showing the entire range of magnon energies for
 `r_{\mathrm{c}}\in[1.0\,\mathrm{Å}, 1.5\,\mathrm{Å}]`, the spread is not
@@ -275,7 +275,7 @@ the model of equally sized spherical sites. Excecuting the plotting script
 results in the following figure:
 
 .. image:: Co_magnons_vs_rc.png
-	   :align: center
+           :align: center
 
 Once again there seems to be a well defined range of spherical radii,
 `r_{\mathrm{c}}\in[1.0\,\mathrm{Å}, 1.4\,\mathrm{Å}]`, within which the
@@ -286,7 +286,7 @@ along with the magnon dispersion resulting from the other (more
 experimental) site kernel definitions:
 
 .. image:: Co_magnon_dispersion.png
-	   :align: center
+           :align: center
 
 In the model with two spherical sites of inequal radii (0.6 Å and 1.2 Å
 respectively), the magnon bandwidth is decreased compared to the
@@ -330,7 +330,7 @@ References
 ==========
 
 .. [#Durhuus] F. L. Durhuus, T. Skovhus and T. Olsen,
-	   *J. Phys.: Condens. Matter* **35**, 105802 (2023)
+           *J. Phys.: Condens. Matter* **35**, 105802 (2023)
 
 .. [#Skovhus] T. Skovhus and T. Olsen,
-	   *Phys. Rev. B* **103**, 245110 (2021)
+           *Phys. Rev. B* **103**, 245110 (2021)

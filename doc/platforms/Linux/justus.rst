@@ -52,9 +52,9 @@ such that we also see them with::
 libxc
 -----
 
-GPAW relies on libxc (see the `libxc web site <http://www.tddft.org/programs/octopus/wiki/index.php/Libxc:download>`__). 
-To install libxc we assume that ``MYLIBXCDIR`` is set to 
-the directory where you want to install 
+GPAW relies on libxc (see the `libxc web site <http://www.tddft.org/programs/octopus/wiki/index.php/Libxc:download>`__).
+To install libxc we assume that ``MYLIBXCDIR`` is set to
+the directory where you want to install
 (e.g. ``MYLIBXCDIR=$SOURCEDIR/libxc``)::
 
  mkdir -p $MYLIBXCDIR
@@ -67,7 +67,7 @@ the directory where you want to install
  make |tee make.log
  make install
 
-This will have installed the libs ``$MYLIBXCDIR/libxc-5.0.0/install/lib`` 
+This will have installed the libs ``$MYLIBXCDIR/libxc-5.0.0/install/lib``
 and the C header
 files to ``$MYLIBXCDIR/libxc-5.0.0/install/include``.
 We create a module for libxc::
@@ -102,7 +102,7 @@ We add our installation to the module environment::
   cd
   mkdir -p modulefiles/ase
   cd modulefiles/ase
-  
+
 Edit the module file  :file:`3.18.1` that should read::
 
   #%Module1.0
@@ -214,7 +214,7 @@ The file  :file:`master` that should read::
  # this can stay as is
  prepend-path    PATH                 $gpawhome/tools:$gpawhome/build/scripts-3.8
  prepend-path    PYTHONPATH           $gpawhome:$gpawhome/build/lib.linux-x86_64-3.8
- 
+
 
 Running GPAW
 ------------

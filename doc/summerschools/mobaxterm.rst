@@ -16,7 +16,7 @@ Go to the `MobaXterm Homepage <https://mobaxterm.mobatek.net/>`_ and click "Get 
 Logging in the first time
 =========================
 
-When you run the program the first time you just need to write the name of server in the ``Quick Connect`` field in the upper right corner, then press enter.  The server name is ``login.gbar.dtu.dk``.  
+When you run the program the first time you just need to write the name of server in the ``Quick Connect`` field in the upper right corner, then press enter.  The server name is ``login.gbar.dtu.dk``.
 
 A new window opens.  Choose the connection type SSH on the top bar.  Specify your DTU user name in the corresponding field.  A terminal tab now opens in the original MobaXTerm window, and you are asked to type the password.
 

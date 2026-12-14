@@ -64,7 +64,7 @@ If both ``atol`` and ``rtol`` are supplied, then forces are converged to whichev
   # between successive SCF iterations until forces are below
   # 0.1 eV/Ang, then 10% of maximum force in system.
   convergence = {'forces': Forces(atol=0.01, rtol=0.1)}
-  
+
 
 Example: fixed iterations
 -------------------------

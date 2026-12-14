@@ -34,3 +34,4 @@ Reports, presentations, and theses using gpaw
 
 * Slides from a mini symposium during early development stage:
   :download:`mortensen_mini2003talk.pdf`
+

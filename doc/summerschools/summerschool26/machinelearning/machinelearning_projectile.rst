@@ -9,7 +9,7 @@ We now want to let a projectile atom interact with our 2D material.  You can cho
 
 * The projectile atom can be a component of the material, or it can be foreign.
 * If foreign,
-  
+
   - The projectile atom can be *lighter*, *similar*, or *heavier* than the atoms in the material.
   - It can be *reactive* (like oxygen or early transition metals) or relatively *inert* (like helium or gold).
 
