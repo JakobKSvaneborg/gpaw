@@ -57,7 +57,7 @@ class DataCollector:
         e = self.atoms.get_potential_energy() + self.atoms.get_kinetic_energy()
         T = self.atoms.get_temperature()
         self.energies.append(e)
-        self.temperatures.append(T))
+        self.temperatures.append(T)
 
 atoms.calc = NequIPCalculator.from_compiled_model(
              compile_path=mlip,
