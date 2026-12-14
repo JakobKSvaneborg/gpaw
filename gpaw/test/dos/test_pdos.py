@@ -17,9 +17,10 @@ def test_li_pdos_pxyz(gpw_files):
 
 
 @pytest.mark.parametrize('soc', [False, True])
-def test_pdos_soc(gpw_files, soc, mpi):
+def test_pdos_soc(gpw_files, soc):
     """Test pdos with soc."""
-    dos = mpi.GPAW(gpw_files['c6h12_pw'], txt='-').dos(soc=soc)
-    energies = [-10.0]
-    p = dos.raw_pdos(energies, a=13, l=0)
-    assert p[0] == pytest.approx(2.47 if soc else 2.42, abs=0.01)
+    calc = GPAW(gpw_files['bi2i6_pw'])
+    dos = calc.dos(soc=soc)
+    energies = [-1.0]
+    p = dos.raw_pdos(energies, a=0, l=2, width=0.5)
+    assert p[0] == pytest.approx(0.026 if soc else 0.0041, abs=0.002)
