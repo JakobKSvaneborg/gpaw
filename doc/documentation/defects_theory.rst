@@ -221,4 +221,4 @@ References
               *Phys. Rev. B* **86**, 045112 (2012)
 
 .. [#Ping] R. Sundararaman and Y. Ping
-		   *J. Chem. Phys.* **146**, 104109 (2017)
+              *J. Chem. Phys.* **146**, 104109 (2017)

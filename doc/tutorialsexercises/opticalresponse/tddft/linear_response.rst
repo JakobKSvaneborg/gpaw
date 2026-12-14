@@ -86,7 +86,7 @@ This can be automated by using the check_convergence function::
                     'linear_response',
                     'my plot title',
                      dE=.2,
-		     emax=6.)
+                     emax=6.)
 
 which will create a directory 'linear_response'. In this directory there will be a
 file 'conv.gpl' for gnuplot that compares the spectra varying the basis size.
@@ -140,7 +140,7 @@ keyword           type            default value        description
 ``xc``            ``string``      xc of calculator     Exchange-correlation for LrTDDFT, can
                                                        differ from ground state value. Use
                                                        "RPA" for the random phase approximation.
-``restrict``      ``dict``        {}		       Restrictions collected as dict, see below
+``restrict``      ``dict``        {}                   Restrictions collected as dict, see below
 ================  ==============  ===================  ========================================
 
 The keyword ``restrict`` can also be used to restrict the already pre-calculated

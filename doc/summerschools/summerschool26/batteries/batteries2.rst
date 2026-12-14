@@ -87,9 +87,9 @@ You *can* use the code below as a starting point.
 .. code::
 
     fepo4 = Atoms('Fe4O...',
-		  positions=[[x0, y0, z0], [x1, y1, z1], ...],
-		  cell=[x, y, z],
-		  pbc=[True, True, True])
+                  positions=[[x0, y0, z0], [x1, y1, z1], ...],
+                  cell=[x, y, z],
+                  pbc=[True, True, True])
 
 Visualize the structure you have made.  Explore the different functions in
 the visualizer and determine the volume of the cell (``View -> Quick Info``).
@@ -107,8 +107,8 @@ the magnetic moment of iron?  For simplicity you should assume that
 .. code::
 
     for atom in fepo4:
-	if atom.symbol == 'Fe':
-	    atom.magmom = ?
+        if atom.symbol == 'Fe':
+            atom.magmom = ?
 
 Now examine the initial magnetic moments of the system using
 :meth:`ase:ase.Atoms.get_initial_magnetic_moments`.
@@ -406,4 +406,4 @@ reaction from Li in graphite + :mol:`FePO_4` to empty graphite +
 .. math:: LiC_x + FePO_4 \rightarrow LiFePO_4 + C_x^{graphite}
 
 .. [#Sui] X. Sui, M. Świerczyński, R. Teodorescu, and D.-I. Stroe
-	    :doi:`10.3390/en14061732`
+            :doi:`10.3390/en14061732`
