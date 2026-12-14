@@ -21,7 +21,7 @@ You can get separate cube files (the format used by Gaussian) for each wavefunct
 
 .. literalinclude:: CO2cube.py
 
-The script produced the files CO_0.cube .. CO_5.cube, which might be viewed using for example `jmol <https://jmol.sourceforge.net/>`_ or `VMD <https://www.ks.uiuc.edu/Research/vmd/>`_. 
+The script produced the files CO_0.cube .. CO_5.cube, which might be viewed using for example `jmol <https://jmol.sourceforge.net/>`_ or `VMD <https://www.ks.uiuc.edu/Research/vmd/>`_.
 
 Plotting wave functions with jmol
 ---------------------------------
@@ -30,7 +30,7 @@ See https://jmol.sourceforge.net/docs/surface/
 
 You can visualize an isosurface from a cube file by creating the
 `myscript.spt` script:
-  
+
 .. literalinclude:: myscript.spt
 
 and executing it with jmol::
@@ -40,7 +40,7 @@ and executing it with jmol::
 You can also save the image directly on the command line::
 
    jmol -ions myscript.spt -w JPEG:myfile.jpg
-  
+
 Plotting wave functions with VMD
 --------------------------------
 

@@ -64,3 +64,4 @@ This older version requires a fairly bad hack to make it work in all cases::
 I believe this is because python uses "dlopen" for shared libraries, which has troubles with the circular dependencies present in MKL 10.2.
 
 This hack can cause (ignorable) errors from unrelated commands like "ping" which prevents the use of LD_PRELOAD for security reasons.
+

@@ -234,8 +234,7 @@ def _polarization_phase(calc):
         'phase_c': phase_c,
         'electronic_phase_c': electronic_phase_c,
         'atomic_phase_c': atomic_phase_c,
-        'dipole_phase_c': dipole_phase_c,
-    }
+        'dipole_phase_c': dipole_phase_c}
 
     return phases_c
 
@@ -250,8 +249,7 @@ def ionic_phase(atoms: Atoms):
 
     results = {
         'phase_c': atomic_phase_c,
-        'atomic_phase_c': atomic_phase_c,
-    }
+        'atomic_phase_c': atomic_phase_c}
 
     return results
 
@@ -360,7 +358,8 @@ def parallel_transport(calc, direction=0, name=None, scale=1.0, bands=None,
     phase_shifted_dO_aii = get_phase_shifted_overlap_coefficients(
         dO_aii, calc.spos_ac, -b_c)
 
-    soc_kpts = soc_eigenstates(calc, scale=scale, theta=theta, phi=phi)
+    soc_kpts = soc_eigenstates(calc, scale=scale, theta=theta, phi=phi,
+                               zora=True)
 
     def projections(bz_index):
         proj = soc_kpts[bz_index].projections

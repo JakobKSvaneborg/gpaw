@@ -18,5 +18,5 @@ Ag instead of Si.
 .. image:: Ag.png
 
 The bandstructure is plotted in the end of the script.  Where is the d-band
-located? Experimentally it's found to be approximately 4 eV below the Fermi-
-level.
+located? Experimentally it's found to be approximately 4 eV below the
+Fermi-level.

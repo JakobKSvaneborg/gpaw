@@ -36,12 +36,15 @@ from gpaw.new.xc import create_functional
 from gpaw.setup import Setups
 from gpaw.typing import Array2D, ArrayLike1D, ArrayLike2D, DTypeLike
 from gpaw.utilities.gpts import get_number_of_grid_points
+from gpaw.utilities import compiled_with_sl
 
 if TYPE_CHECKING:
     from gpaw.dft import Parameters
 
 
 class DFTComponentsBuilder:
+    use_zero_bc: bool  # enforce zeros at non-periodic boundaries
+
     def __init__(self,
                  atoms: Atoms,
                  params: Parameters,
@@ -76,7 +79,7 @@ class DFTComponentsBuilder:
         self.initial_magmom_av, self.ncomponents = normalize_initial_magmoms(
             atoms, params.magmoms, params.spinpol or params.hund)
 
-        self.soc = params.soc
+        self.soc = params.mode.soc
         self.nspins = self.ncomponents % 3
         self.spin_degeneracy = self.ncomponents % 2 + 1
 
@@ -92,7 +95,15 @@ class DFTComponentsBuilder:
                              'SC Non-collinear calculations')
 
         self._backwards_comatible = params.experimental.get(
-            'backwards_compatible', True)
+            'backwards_compatible',
+            all(getattr(ext, 'backwards_compatible', True)
+                for ext in params.extensions))
+        if not (self._backwards_comatible or
+                'backwards_compatible' in params.experimental):
+            self.log('Warning: Backwards compatibility was turned off by an '
+                     'extension, making the resulting numbers numerically '
+                     'different compared to previous GPAW versions. Note that '
+                     'Solvation and SJM turn this off by default.\n')
 
         ffilter: Callable | None
         if self.mode != 'pw':
@@ -192,14 +203,44 @@ class DFTComponentsBuilder:
         else:
             raise ValueError(f'Unknown dtype {params.mode.dtype}')
 
-        self.distribute_density = (
-            params.parallel.get('distribute_density', False) and
-            comm.size > self.communicators['d'].size)
+        size_c = self.calculate_number_of_grid_points()
+
+        # Figure out if we need to distribute the density
+        # from the 'd' to the 'x' communicator:
+        self.distribute_density = params.parallel.get('distribute_density',
+                                                      '_MISSING')
+        if self.distribute_density == '_MISSING':
+            gpts_limit = 8**3 if self.xp is np else 16**3
+            self.distribute_density = (
+                xcfunc.name not in {'QNA', 'TB09'} and
+                np.prod(size_c) / comm.size >= gpts_limit)
+        if self.communicators['d'].size == comm.size:
+            self.distribute_density = False  # already fully distributed
 
         if self.distribute_density:
-            assert self.mode == 'pw'
+            self.communicators['x'] = self.communicators['w']
+            self.communicators['X'] = serial_comm
+            log(f'Distributing density over all {comm.size} cores')
+        else:
+            self.communicators['x'] = self.communicators['d']
+            self.communicators['X'] = self.communicators['D']
 
-        self.grid, self.fine_grid = self.create_uniform_grids()
+        if self.use_zero_bc:
+            zerobc = ~atoms.pbc
+        else:
+            zerobc = [False, False, False]
+
+        self.grid = UGDesc(
+            cell=atoms.cell / Bohr,
+            pbc=atoms.pbc,
+            zerobc=zerobc,
+            size=size_c,
+            comm=self.communicators['x'])
+        self.fine_grid = self.grid.new(size=size_c * 2)
+        self.atomdist = AtomDistribution(
+            self.grid.ranks_from_fractional_positions(self.relpos_ac),
+            self.grid.comm)
+
         if self.distribute_density:
             self.wf_grid = self.grid.new(comm=self.communicators['d'])
             self.wf_atomdist = AtomDistribution(
@@ -232,13 +273,7 @@ class DFTComponentsBuilder:
     def nelectrons(self) -> float:
         return self.setups.nvalence - self.charge
 
-    @cached_property
-    def atomdist(self) -> AtomDistribution:
-        return AtomDistribution(
-            self.grid.ranks_from_fractional_positions(self.relpos_ac),
-            self.grid.comm)
-
-    def create_uniform_grids(self):
+    def calculate_number_of_grid_points(self) -> np.ndarray:
         raise NotImplementedError
 
     def check_cell(self, cell):
@@ -443,7 +478,7 @@ class DFTComponentsBuilder:
             wfs.eig_n = eig_skn[index] / ha
             wfs._occ_n = occ_skn[index]
             layout = AtomArraysLayout([(setup.ni,) for setup in self.setups],
-                                      atomdist=self.atomdist,
+                                      atomdist=self.wf_atomdist,
                                       dtype=self.dtype)
             P_ani = AtomArrays(layout, dims=dims, comm=band_comm)
 
@@ -489,6 +524,10 @@ def create_communicators(comm: MPIComm,
                         domain=domain,
                         band=band)
     comms = parallelization.build_communicators()
+    if not compiled_with_sl() and comms['b'].size > 1:
+        raise ValueError('Parallelization over bands not supported '
+                         'without Scalapack!')
+
     comms['w'] = comm
 
     # We replace size=1 MPI communications with serial_comm so that
@@ -497,7 +536,10 @@ def create_communicators(comm: MPIComm,
              for key, comm in comms.items()}
 
     if xp is not np and not GPU_AWARE_MPI:
-        comms = {key: CuPyMPI(comm) for key, comm in comms.items()}
+        # comms = {key: comm if isinstance(comm, CuPyMPI) else CuPyMPI(comm)
+        #          for key, comm in comms.items()}
+        comms = {key: CuPyMPI(comm)
+                 for key, comm in comms.items()}
 
     return comms
 
@@ -619,25 +661,20 @@ def calculate_number_of_bands(nbands: int | str | None,
     return N
 
 
-def create_uniform_grid(mode: str,
-                        gpts,
-                        cell,
-                        pbc,
-                        symmetries,
-                        h: float | None = None,
-                        interpolation: int | str | None = None,
-                        ecut: float = None,
-                        comm: MPIComm = serial_comm) -> UGDesc:
+def calc_gpts(mode: str,
+              gpts,
+              cell,
+              pbc,
+              symmetries,
+              h: float | None = None,
+              interpolation: int | str | None = None,
+              ecut: float = None) -> np.ndarray:
     """Create grid in a backwards compatible way."""
     cell = cell / Bohr
     if h is not None:
         h /= Bohr
 
     realspace = (mode != 'pw' and interpolation != 'fft')
-    if realspace:
-        zerobc = [not periodic for periodic in pbc]
-    else:
-        zerobc = [False] * 3
 
     if gpts is not None:
         size = gpts
@@ -645,4 +682,4 @@ def create_uniform_grid(mode: str,
         modeobj = SimpleNamespace(name=mode, ecut=ecut)
         size = get_number_of_grid_points(cell, h, modeobj, realspace,
                                          symmetries)
-    return UGDesc(cell=cell, pbc=pbc, zerobc=zerobc, size=size, comm=comm)
+    return size

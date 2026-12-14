@@ -20,11 +20,12 @@ from gpaw.new.wave_functions import (WaveFunctions,
 from gpaw.occupations import OccupationNumberCalculator
 from gpaw.setup import Setup
 from gpaw.utilities import pack_density
+from gpaw.core.matrix import suggest_blocking, Matrix
+from gpaw.new.logger import Logger
 
 if TYPE_CHECKING:
     from gpaw.dft import DFT
     from gpaw.new.ase_interface import ASECalculator
-    from gpaw.old.calculator import GPAW as OldGPAW
 
 _L_vlmm: list[list[np.ndarray]] = []  # see get_L_vlmm() below
 
@@ -38,15 +39,44 @@ def calculate_soc(dft: DFT,
                   phi: float = 0.0,  # degrees
                   ignore_xc_potential: bool = False,
                   occ_calc_params: dict | None = None,
+                  eigenvalues: np.ndarray | None = None,  # eV
                   projected=False,
+                  zora=True,
+                  log: str | Path | Logger | None = '-'
                   ) -> tuple[IBZWaveFunctions,
                              float,
                              dict[int, np.ndarray],
                              dict[int, np.ndarray]]:
+    """Calculate SOC.
+
+    Parameters:
+        dft: DFT-calculation
+            DFT-calculation.
+        n1, n2: int
+            Range of bands to include (n1 <= n < n2).  Default is all
+            bands available.
+        scale: float
+            Scale the spinorbit coupling by this amount.
+        theta: float
+            Angle in degrees.
+        phi: float
+            Angle in degrees.
+        zora:
+            Use zeroth-order regular approximation.
+        occ_calc_params: dict
+            By default, the one from *calc* will be used.
+        ignore_xc_potential:
+            Ignore XC-contribution to dU/dr for the effective potential
+            (dU/dr is dominated by the Hartree part).
+    """
+    if not isinstance(log, Logger):
+        log = Logger(log, comm=dft.comm)
+
     ibzwfs = dft.ibzwfs
     ibz = ibzwfs.ibz
 
     n2 = n2 or ibzwfs.nbands  # default is all bands
+    log(f'Calculating SOC for bands [{n1}, {n2}[')
 
     P_ksani = {(wfs.k, wfs.spin): wfs.P_ani for wfs in ibzwfs}
     l_aj = [setup.l_j for setup in dft.setups]
@@ -61,10 +91,15 @@ def calculate_soc(dft: DFT,
         ibzwfs.comm,
         n1, n2,
         dft.relpos_ac)
+    log(f'Distributing {len(ibz.bz)} k-point x {len(dft.atoms)} atoms '
+        f'over {kpt_comm.size} x {atomdist.comm.size} cores')
 
     C_ss, s_vss = basis_change(theta=theta, phi=phi)
 
-    eig_skn = ibzwfs.get_all_eigs(broadcast=True)
+    eig_skn = ibzwfs.get_all_eigs(broadcast=True)[:, :, n1:n2]
+    if eigenvalues is not None:
+        assert eigenvalues.shape == eig_skn.shape
+        eig_skn = eigenvalues / Ha
 
     # <phi_i|dV_adr / r * L_v|phi_j>
     D_asii = dft.density.D_asii
@@ -78,7 +113,8 @@ def calculate_soc(dft: DFT,
     dVL_avii = {a: soc(dft.setups[a],
                        dft.pot_calc.xc.xc,
                        np.array([pack_density(D_ii) for D_ii in D_sii.real]),
-                       ignore_xc_potential) * scale
+                       ignore_xc_potential,
+                       zora=zora) * scale
                 for a, D_sii in D_asii.items()}
 
     if projected:
@@ -92,10 +128,10 @@ def calculate_soc(dft: DFT,
     spin_projections_Kmv: dict[int, np.ndarray] = {}
     for K, P_sani in P_Ksani.items():
         k = ibz.bz2ibz_K[K]
-        eig_sn = eig_skn[:, k, n1:n2]
+        eig_sn = eig_skn[:, k]
         P_amsi, eig_m = to_spinors(P_sani, eig_sn)
         P_amsi, eig_m, v_mn, spin_projection_mv = diagonalize(
-            P_amsi, eig_m, dVL_avii, s_vss, C_ss)
+            P_amsi, eig_m, dVL_avii, s_vss, C_ss, log=log)
         eig_Km[K] = eig_m
         P_Kamsi[K] = P_amsi
         v_Kmn[K] = v_mn
@@ -134,6 +170,8 @@ def calculate_soc(dft: DFT,
         # (not a band-path): Calculate occupation numbers:
         nelectrons = (dft.density.nvalence - dft.density.charge +
                       dft.pot_calc.charge)
+        log('Calculating occupations numbers for '
+            f'{nelectrons:.3f} electrons')
         occcalc = OccNumCalc(
             occ_calc_params or dft.params.occupations.params,
             dft.atoms.pbc,
@@ -233,6 +271,8 @@ def distribute_projections(P_ksani: dict[tuple[int, int], AtomArrays],
                     P2_ksani[(k, spin)],
                     symnum=ibz.s_K[K],
                     time_reversal=ibz.time_reversal_K[K],
+                    relpos_ac=relpos_ac,
+                    kpt_c=ibz.kpt_kc[k],
                     ignore_phase=True)
             else:
                 P0_ani = None
@@ -266,7 +306,9 @@ def diagonalize(P_amsi: AtomArrays,
                 eig_m: np.ndarray,
                 dVL_avii: dict[int, np.ndarray],
                 s_vss: list[np.ndarray],
-                C_ss: np.ndarray) -> tuple[AtomArrays,
+                C_ss: np.ndarray,
+                log: Logger | None = None,
+                Mmin: int = 1000) -> tuple[AtomArrays,
                                            np.ndarray,
                                            np.ndarray,
                                            np.ndarray]:
@@ -285,38 +327,48 @@ def diagonalize(P_amsi: AtomArrays,
         # Tranform to theta, phi basis
         H_ssii = np.tensordot(C_ss, H_ssii, (0, 1))
         H_ssii = np.tensordot(C_ss.T.conj(), H_ssii, (1, 1))
-
-        for s1 in range(2):
-            for s2 in range(2):
-                H_ii = H_ssii[s1, s2]
-                P1_mi = P_msi[:, s1]
-                P2_mi = P_msi[:, s2]
-                H_mm += P1_mi.conj() @ H_ii @ P2_mi.T
+        H_mm += np.einsum('msi, szij, wzj -> mw',
+                          P_msi.conj(), H_ssii, P_msi, optimize=True)
 
     domain_comm = P_amsi.layout.atomdist.comm
     domain_comm.sum(H_mm, 0)
     if domain_comm.rank == 0:
         H_mm += np.diag(eig_m)
-        eig_m, v_nm = np.linalg.eigh(H_mm)
+
+    if domain_comm.size == 1 or M < Mmin:
+        if domain_comm.rank == 0:
+            eig_m, v_nm = np.linalg.eigh(H_mm)
+        else:
+            v_nm = np.empty((M, M), complex)
+        domain_comm.broadcast(eig_m, 0)
+        domain_comm.broadcast(v_nm, 0)
     else:
-        v_nm = np.empty((M, M), complex)
-    domain_comm.broadcast(v_nm, 0)
+        # Everything is distributed over kpt_comm and domain_comm.
+        # Let's use all of domain_comm to diagonalize:
+        rows, columns, blocksize = suggest_blocking(M, domain_comm.size)
+        if log:
+            log(f'Diagonalizing {M}x{M} matrix using Scalapack: '
+                f'{rows=}, {columns=}, {blocksize=}')
+        M_mm = Matrix(M, M,
+                      dtype=complex,
+                      dist=(domain_comm, 1, 1),
+                      data=H_mm.copy() if domain_comm.rank == 0 else None)
+        eig_m = M_mm.eigh(scalapack=(domain_comm, rows, columns, blocksize))
+        if domain_comm.rank == 0:
+            v_mn = M_mm.data
+        else:
+            v_mn = H_mm
+        domain_comm.broadcast(v_mn, 0)
+        v_nm = v_mn.T
 
     Pout_amsi = P_amsi.new(dtype=complex)
     Pout_amsi.data[:] = (v_nm.T @
                          P_amsi.data.reshape((M, -1))).reshape((M, 2, -1))
 
-    sx_m = []
-    sy_m = []
-    sz_m = []
-
-    v_msn = v_nm.copy().reshape((M // 2, 2, M)).T.copy()
-    for v_sn in v_msn:
-        sx_m.append(np.trace(v_sn.T.conj().dot(s_vss[0]).dot(v_sn)))
-        sy_m.append(np.trace(v_sn.T.conj().dot(s_vss[1]).dot(v_sn)))
-        sz_m.append(np.trace(v_sn.T.conj().dot(s_vss[2]).dot(v_sn)))
-
-    spin_projection_mv = np.array([sx_m, sy_m, sz_m]).real.T.copy()
+    v_nsm = v_nm.reshape((M // 2, 2, M))
+    spin_projection_mv = np.einsum(
+        'nsm, vsz, nzm -> mv',
+        v_nsm.conj(), s_vss, v_nsm, optimize=True).real
 
     return Pout_amsi, eig_m, v_nm.T, spin_projection_mv
 
@@ -489,7 +541,7 @@ class KPointData:
             for a, P_msi in self.P_amsi.items()}
 
 
-def soc_eigenstates(calc: ASECalculator | OldGPAW | str | Path,
+def soc_eigenstates(dft: DFT | ASECalculator | str | Path,
                     n1: int = 0,
                     n2: int = None,
                     scale: float = 1.0,
@@ -498,13 +550,16 @@ def soc_eigenstates(calc: ASECalculator | OldGPAW | str | Path,
                     eigenvalues: np.ndarray = None,  # eV
                     occcalc: OccupationNumberCalculator = None,
                     projected: bool = False,
-                    ignore_xc_potential: bool = False
-                    ) -> SOCResult:
+                    ignore_xc_potential: bool = False,
+                    zora: bool | None = None,
+                    log=None) -> SOCResult:
     """Calculate SOC eigenstates.
 
     Parameters:
-        calc: Calculator
-            GPAW calculator or path to gpw-file.
+        dft: DFT, ASECalculator, str or Path
+            DFT object, GPAW calculator or path to gpw-file.  Calculators
+            from the old implementation (selected by ``legacy_gpaw=True`` or
+            by parameters the new one does not support) are not supported.
         n1, n2: int
             Range of bands to include (n1 <= n < n2).  Default is all
             bands available.
@@ -523,17 +578,32 @@ def soc_eigenstates(calc: ASECalculator | OldGPAW | str | Path,
         ignore_xc_potential:
             Ignore XC-contribution to dU/dr for the effective potential
             (dU/dr is dominated by the Hartree part).
+        zora:
+            Use zeroth-order regular approximation:
+            :doi:`10.1063/1.466059`.
 
     Returns a SOCResult object covering the whole BZ.
     """
-    from gpaw import GPAW
+    from gpaw.dft import DFT
+    from gpaw.old.calculator import GPAW as OldGPAW
 
-    if isinstance(calc, (str, Path)):
-        calc = GPAW(calc)
+    if isinstance(dft, OldGPAW):
+        raise TypeError(
+            'soc_eigenstates() does not support calculators from the '
+            'old GPAW implementation (selected by legacy_gpaw=True or by '
+            'parameters the new one does not support).  If the new '
+            'implementation can read the calculation, pass the path of '
+            'its gpw-file instead.')
+    if isinstance(dft, (str, Path)):
+        dft = DFT.from_gpw_file(dft)
+    elif not isinstance(dft, DFT):
+        dft = dft.dft
 
-    assert eigenvalues is None
+    if zora is None:
+        raise ValueError('Please specify zora=...')
+
     ibzwfs, e_band, v_Kmn, spin_projections_Kmv = calculate_soc(
-        calc.dft,
+        dft,
         n1=n1,
         n2=n2,
         scale=scale,
@@ -542,16 +612,21 @@ def soc_eigenstates(calc: ASECalculator | OldGPAW | str | Path,
         occ_calc_params=(occcalc.todict()
                          if occcalc is not None else None),
         ignore_xc_potential=ignore_xc_potential,
-        projected=projected)
+        zora=zora,
+        eigenvalues=eigenvalues,
+        projected=projected,
+        log=log)
     return SOCResult(ibzwfs, e_band, v_Kmn, spin_projections_Kmv)
 
 
 def soc(a: Setup,
         xc,
         D_sp: np.ndarray,
-        ignore_xc_potential=False) -> np.ndarray:
+        ignore_xc_potential=False,
+        zora=False) -> np.ndarray:
     """<phi_i|dU^a/dr / r * L_v|phi_j>"""
-    v_g = get_radial_potential_derivative(a, xc, D_sp, ignore_xc_potential)
+    v_g = get_radial_potential_derivative(
+        a, xc, D_sp, ignore_xc_potential, zora)
     Ng = len(v_g)
     phi_jg = a.data.phi_jg
 
@@ -596,7 +671,8 @@ def projected_soc(dVL_vii: np.ndarray,
 def get_radial_potential_derivative(a: Setup,
                                     xc,
                                     D_sp: np.ndarray,
-                                    ignore_xc_potential=False) -> np.ndarray:
+                                    ignore_xc_potential=False,
+                                    zora: bool = False) -> np.ndarray:
     """Calculates (dU/dr) for the effective potential.
     Below, f_g denotes dU/dr which is also the negative of the radial force"""
 
@@ -609,34 +685,43 @@ def get_radial_potential_derivative(a: Setup,
     n_qg = a.xc_correction.n_qg
     D_sq = np.dot(D_sp, B_pq)
     n_sg = np.dot(D_sq, n_qg) / (4 * np.pi)**0.5
-    Ns = len(D_sp)
-    if Ns == 4:
-        Ns = 1
+    Ns = len(D_sp) % 3
+
     n_sg[:Ns] += a.xc_correction.nc_g / Ns
+    n_g = n_sg[:Ns].sum(axis=0)
 
     # Coulomb force from nucleus
-    fc_g = a.Z / r_g**2
+    f_g = rgd.empty()
+    f_g[:] = a.Z
 
     # Hartree force
-    rho_g = 4 * np.pi * r_g**2 * dr_g * np.sum(n_sg[:Ns], axis=0)
-    fh_g = -np.array([np.sum(rho_g[:ig]) for ig in range(len(r_g))]) / r_g**2
+    x_g = 4 * np.pi * r_g**2 * dr_g * n_g
+    f_g[1:] -= np.add.accumulate(x_g[:-1])
+    f_g *= r_g**-2
 
-    f_g = fc_g + fh_g
+    if zora:
+        v_g = (rgd.poisson(n_g) - a.Z) / r_g
 
     # xc force
     if not ignore_xc_potential:
-        v_sg = np.zeros_like(n_sg)
-        xc.calculate_spherical(rgd, n_sg, v_sg)
-        fxc_g = np.mean([rgd.derivative(v_g) for v_g in v_sg[:Ns]],
+        vxc_sg = np.zeros_like(n_sg)
+        xc.calculate_spherical(rgd, n_sg, vxc_sg)
+        if zora:
+            v_g += vxc_sg[:Ns].mean(axis=0)
+        fxc_g = np.mean([rgd.derivative(vxc_g) for vxc_g in vxc_sg[:Ns]],
                         axis=0)
         f_g += fxc_g
+
+    if zora:
+        f_g *= (1.0 - v_g * alpha**2 / 2)**-2
 
     return f_g
 
 
 def get_parity_eigenvalues(calc, ik=0, spin_orbit=False, bands=None, Nv=None,
                            inversion_center=[0, 0, 0], deg_tol=1.0e-6,
-                           tol=1.0e-6):
+                           tol=1.0e-6,
+                           zora=None):
     """Calculates parity eigenvalues at time-reversal invariant k-points.
     Only works in plane wave mode.
     """
@@ -677,7 +762,7 @@ def get_parity_eigenvalues(calc, ik=0, spin_orbit=False, bands=None, Nv=None,
         n1 = bands[0]
         n2 = bands[-1] + 1
         assert (bands == np.arange(n1, n2)).all()
-        soc = soc_eigenstates(calc, n1=n1, n2=n2)
+        soc = soc_eigenstates(calc, n1=n1, n2=n2, zora=zora)
         v_kmn = soc.eigenvectors()
         psit0_mG = np.dot(v_kmn[ik, :, ::2], psit_nG)
         psit1_mG = np.dot(v_kmn[ik, :, 1::2], psit_nG)

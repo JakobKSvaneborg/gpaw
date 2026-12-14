@@ -23,7 +23,7 @@ On Mac/Linux, it should look like this::
         User camdXXXXX
         IdentityFile  ~/.ssh/camd26092
         ForwardX11 yes
-        ForwardX11Timeout 36000    
+        ForwardX11Timeout 36000
 
 Make sure that IdentityFile points to where you stored your SSH key, and that User is your user name, not the fake one shown here.
 

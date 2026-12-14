@@ -59,7 +59,7 @@ to plot the site magnetization and Zeeman energy as a function of the
 spherical site radius `r_\mathrm{c}`.
 
 .. image:: Fe_site_properties.png
-	   :align: center
+           :align: center
 
 Although there does not exist an *a priori* magnetic site radius `r_\mathrm{c}`,
 we clearly see that there is a region, where the site Zeeman energy is constant
@@ -186,7 +186,7 @@ Having done so, you can execute
 to plot the band convergence of `E^{\mathrm{Z}}_{ab}(\mathbf{q})`.
 
 .. image:: Fe_site_sum_rules.png
-	   :align: center
+           :align: center
 
 Whereas the single-particle site Zeeman energy (dotted line) is virtually
 identical to the Zeeman energy calculated from the spin-density (blue line),
@@ -276,7 +276,7 @@ to examine the `r_\mathrm{c}`-dependence of the exchange parameters via the
 resulting high-symmetry point magnon energies.
 
 .. image:: Co_hsp_magnons_vs_rc.png
-	   :align: center
+           :align: center
 
 Once again, there exists a range of cutoff radii `r_\mathrm{c}` where key
 magnetic quantities are not sensitive to `r_\mathrm{c}`'s actual value, in this
@@ -293,7 +293,7 @@ you can explore the full magnon dispersion of hcp-Co as calculated within LDA in
 the LR-MFT method.
 
 .. image:: Co_dispersion.png
-	   :align: center
+           :align: center
 
 Example: NiO with LDA+U
 -----------------------
@@ -313,7 +313,7 @@ spin-wave dispersions with and without U is calculated and plotted with the scri
 band width is close to 110 meV, which is close to the LDA+U result.
 
 .. image:: nio_dispersion.png
-	   :align: center
+           :align: center
 
 
 Excercises
@@ -369,7 +369,7 @@ References
 ==========
 
 .. [#Skovhus] T. Skovhus, V. R. Pavizhakumari and T. Olsen,
-	   *publication in preparation*, (2025)
+           *publication in preparation*, (2025)
 
 .. [#Durhuus] F. L. Durhuus, T. Skovhus and T. Olsen,
-	   *J. Phys.: Condens. Matter* **35**, 105802 (2023)
+           *J. Phys.: Condens. Matter* **35**, 105802 (2023)

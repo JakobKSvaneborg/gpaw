@@ -14,7 +14,7 @@ and we use a calculator with a grid spacing of ``h=0.25`` Å or
 ``gpts=(8, 8, 8)``.  Since we have periodic boundary conditions, the
 *x*-axis will look like this (the *y* and *z*-axes look the same)::
 
-  0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 
+  0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0 1 2 3 4 5 6 7 0
  -+---------------+---------------+---------------+-
  -L               0               L              2*L
 

@@ -135,7 +135,7 @@ you can add the following print statements to get the Curie temperature in K and
 Theory: The Mermin-Wagner theorem and magnetic anisotropy
 =========================================================
 
-Completing the previous calculations, you should have obtained a value of `T_c` which is on the order of 100 K. 
+Completing the previous calculations, you should have obtained a value of `T_c` which is on the order of 100 K.
 This is much larger than the experimental value; however, mean-field theory is known to fail miserably in 2D materials, and the results cannot be trusted.
 In fact, at finite temperatures the Heisenberg model stated above cannot exhibit magnetic order in two dimensions.
 The reason is that entropy is dominant over enthalpy such that the free energy is always minimized by disordered configurations at finite temperatures.

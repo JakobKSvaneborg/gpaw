@@ -138,7 +138,7 @@ We can also use the potential `V_{G_z}` to calculate the alignment term, `\Delta
 .. math::
   \Delta V(\vec{r}) = V(\vec{r}) - [V^{X^q}_\mathrm{el}(\vec{r}) - V^{0}_\mathrm{el}(\vec{r}) ],
 
-We set 
+We set
 
 Calculating the energy of the isolated system
 =============================================
@@ -168,7 +168,7 @@ where `z_0` is the center of the gaussian density along the `z` direction. The n
 
 We solve this equation by separating the response into two components: The bulk response,
 describing the screening far away from the material, and the remaining
-`z` -dependent response close to the system. We thus define `\Delta \varepsilon^i(z) = \varepsilon^i(z) - \varepsilon^{i}_{\mathrm{bulk}}` and the Green's function of the bulk response `\hat K = (-\varepsilon^{\perp}_{\mathrm{bulk}} \frac{\partial^2}{\partial z^2} + k^2\varepsilon^{\parallel}_{\mathrm{bulk}})^{-1}`. As an implementation detail, we note that for 2D materials, the bulk response is generally 1. 
+`z` -dependent response close to the system. We thus define `\Delta \varepsilon^i(z) = \varepsilon^i(z) - \varepsilon^{i}_{\mathrm{bulk}}` and the Green's function of the bulk response `\hat K = (-\varepsilon^{\perp}_{\mathrm{bulk}} \frac{\partial^2}{\partial z^2} + k^2\varepsilon^{\parallel}_{\mathrm{bulk}})^{-1}`. As an implementation detail, we note that for 2D materials, the bulk response is generally 1.
 
 The equation for `\varphi_k` can then be written as
 
@@ -221,4 +221,4 @@ References
               *Phys. Rev. B* **86**, 045112 (2012)
 
 .. [#Ping] R. Sundararaman and Y. Ping
-		   *J. Chem. Phys.* **146**, 104109 (2017)
+              *J. Chem. Phys.* **146**, 104109 (2017)

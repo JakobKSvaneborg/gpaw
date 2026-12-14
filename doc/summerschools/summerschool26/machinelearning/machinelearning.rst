@@ -66,7 +66,7 @@ Although the final potential energy is a scalar, and thus *invariant* under rota
 
 **Question:** The potential energy is a scalar and thus *invariant* under rotation.  But we also need the forces, they are vectors and are not invariant.  Discuss with your peers why an invariant model is nevertheless able to give correct forces.
 
-You can read more about Equivariant Neural Networks in 
+You can read more about Equivariant Neural Networks in
 
   Thomas *el al.*, Tensor field networks: Rotation- and translation-equivariant neural networks for 3D point clouds, `arXiv: 1802.08219 <https://arxiv.org/abs/1802.08219>`_.
 

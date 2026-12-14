@@ -70,20 +70,20 @@ In terms of scaled k-points `\mathbf q`, where:
 we get `\mathbf q'=\mathbf U\mathbf q`.
 
 
-Besides crystal symmetry, there is also time reversal symmetry for all 
-systems with no magnetic field. The wavefunction for `{\mathbf k}` 
+Besides crystal symmetry, there is also time reversal symmetry for all
+systems with no magnetic field. The wavefunction for `{\mathbf k}`
 and `{-\mathbf k}` is related as:
 
 .. math::
-   
+
    \tilde\psi_{-\mathbf k}(\mathbf r) = \tilde\psi^{\ast}_{\mathbf k}(\mathbf r)
 
-If in addition the crystal has inversion symmetry, then the wavefunction should 
-satisfy: 
+If in addition the crystal has inversion symmetry, then the wavefunction should
+satisfy:
 
 .. math::
 
-   \tilde\psi_{\mathbf k}(\mathbf r) = \tilde\psi_{-\mathbf k}(-\mathbf r) 
+   \tilde\psi_{\mathbf k}(\mathbf r) = \tilde\psi_{-\mathbf k}(-\mathbf r)
    =  \tilde\psi^{\ast}_{\mathbf k}(-\mathbf r)
 
 .. note::

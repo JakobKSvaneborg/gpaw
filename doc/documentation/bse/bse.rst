@@ -43,7 +43,7 @@ where
      -   \int d \mathbf{r} \frac{\epsilon^{-1}( \mathbf{r}_5,  \mathbf{r}; \omega )}
       {| \mathbf{r} -  \mathbf{r}_6|}
      \delta_{ \mathbf{r}_5, \mathbf{r}_7}  \delta_{ \mathbf{r}_6, \mathbf{r}_8}
-   
+
 The density response function `\chi`, defined as  `\chi(\mathrm{r}, \mathrm{r}^{\prime}) = \delta n(\mathrm{r}) / \delta V_{ext}(\mathrm{r}^{\prime})`, has a form of
 
 .. math::
@@ -87,7 +87,7 @@ The non interacting density response function  `\chi^0`
 
 .. math::
    :label: chi_0
-   
+
     \chi^0(\mathbf{r}_1, \mathbf{r}_2, \mathbf{r}_3, \mathbf{r}_4; \omega)
     = \sum_{n n^{\prime}} \frac{f_n - f_{n^{\prime}}}{\epsilon_n - \epsilon_{n^{\prime}}-\omega} \psi^{\ast}_n(\mathbf{r}_1)
     \psi_{n^{\prime}}(\mathbf{r}_2)  \psi_n(\mathbf{r}_3)
@@ -251,7 +251,7 @@ The response function in the electron-hole pair space, according to Eq. :eq:`chi
    \chi_{\begin{array}{l} n_1 n_2  \mathbf{k}_1 \\ n_3 n_4  \mathbf{k}_3  \end{array}} (\mathbf{q}, \omega)
    = \sum_{\lambda \lambda^{\prime}}
    \frac{A^{n_1 n_2  \mathbf{k}_1}_{\lambda} A^{n_3 n_4  \mathbf{k}_3}_{\lambda^{\prime}} N^{-1}_{\lambda \lambda^{\prime}}}{E_{\lambda} - \omega}  (f_{n_2  \mathbf{k}_1 +  \mathbf{q}} - f_{n_1  \mathbf{k}_1})
-   
+
 
 
 Transform between electron-hole pair space and reciprocal space
@@ -348,7 +348,7 @@ As shown in :ref:`macroscopic_dielectric_function`, optical absorption spectra (
 .. math::
 
    \epsilon_M (\omega) = 1 - \frac{4\pi}{|\mathbf{q}|^2} \bar{\chi}_{00}(\mathbf{q}\rightarrow 0, \omega)
-   
+
 .. math::
    \mathrm{ABS} = \mathrm{Im} \epsilon_M (\omega)
    = -\frac{4\pi}{|\mathbf{q}|^2} \mathrm{Im}\bar{\chi}_{00}(\mathbf{q}\rightarrow 0, \omega)
@@ -453,12 +453,26 @@ The eigenvalues `E_{\lambda}`, which correspond to the poles of `\chi`,  give th
    \sum_{\lambda \lambda^{\prime}}
    \sum_{SS^{\prime}}
    \frac{ f_S A^{S}_{\lambda} A^{S^{\prime}}_{\lambda^{\prime}} N^{-1}_{\lambda \lambda^{\prime}}}{E_{\lambda} - \omega}   \ \rho_S(0) \rho_{S^{\prime}}(0)
-   
+
 
 Tamm-Dancoff approximation
 ==========================
 
 The Tamm-Dancoff approximation corresponds to `\epsilon_S >= 0` in Eq. :eq:`epsilon_S`.
+Only the resonant block of the Hamiltonian is then diagonalized, and it gives
+the excitation energies `E_{\lambda} > 0` with weights `C_{\lambda}`.
+For every resonant pole, the density response function also has an
+antiresonant pole at `-E_{\lambda}` with weight `-C_{\lambda}^{\ast}`:
+
+.. math::
+
+   \chi(\omega) \propto \sum_{\lambda}
+   \left[\frac{C_{\lambda}}{\omega - E_{\lambda} + i\eta}
+   - \frac{C^{\ast}_{\lambda}}{\omega + E_{\lambda} + i\eta}\right]
+
+The antiresonant term changes the imaginary part of the spectrum very little,
+but it is needed for the correct real part, e.g. for the static dielectric
+constant.
 
 .. [#Review] G. Onida, L. Reining and A. Rubio,
             Electronic excitations: density-functional versus many-body Green's-function approaches,

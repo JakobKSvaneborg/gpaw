@@ -35,27 +35,27 @@ https://oqmd.org.
 
 We model the surface as an infinite a 2-layer slab of metal atoms with 5 Å of vacuum
 on each side. The latter is done to prevent interactions between the slab and its periodic images
-images. As a side note, a dipole-layer correction ought to be used 
+images. As a side note, a dipole-layer correction ought to be used
 in combination with vacuum layer for e.g. polar systems (see :ref:`dipole`).
 Convergence with respect to the vacuum layer should always be checked, see :ref:`catalysis_convergence`
 for examples of how to set it up.
 
-The newly created geometry can be inspected with ASE GUI. 
-This pops up a new window. 
+The newly created geometry can be inspected with ASE GUI.
+This pops up a new window.
 
 .. literalinclude:: n2_on_metal.py
    :start-after: snippet-setup-slab-start
    :end-before: snippet-setup-slab-end
 
 The built geometry is not necessarily a true energy minimum of the system,
-and an optimization is often performed to minimize the forces 
-between the atoms. First, a calculator needs to be attached to our Atoms object to 
+and an optimization is often performed to minimize the forces
+between the atoms. First, a calculator needs to be attached to our Atoms object to
 perform any calculations. We use the GPAW calculator in
 plane wave (PW) mode with the PBE exchange-correlation functional. The
 convergence with respect to the cutoff energy and k-point sampling should
 always be checked — see :ref:`catalysis_convergence`
 for more information on how this can be done. For this exercise, an energy cutoff of
-350 eV and a 4x4x1 k-point mesh are chosen to give reasonable results with a limited 
+350 eV and a 4x4x1 k-point mesh are chosen to give reasonable results with a limited
 computation time.
 
 .. literalinclude:: n2_on_metal.py
@@ -65,9 +65,9 @@ computation time.
 Constraints can be used to limit movement of some atoms in the system as shown below.
 Here, only the top layer atoms are allowed to move during the optimization while the bottom
 atoms are fixed to mimic the bulk behavior. The code below demonstrates the use of the
-QuasiNewton() optimization algorithm to optimize the slab geometry until 
-the forces on all atoms are below 0.05 eV/Å. The attached log file shows the total energy and 
-the maximum forces for each iteration as well as the time at which the iteration was 
+QuasiNewton() optimization algorithm to optimize the slab geometry until
+the forces on all atoms are below 0.05 eV/Å. The attached log file shows the total energy and
+the maximum forces for each iteration as well as the time at which the iteration was
 completed.
 
 .. literalinclude:: n2_on_metal.py

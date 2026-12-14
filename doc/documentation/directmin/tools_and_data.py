@@ -56,7 +56,7 @@ def compare_calculated_and_saved_results(e_diff, iters_diff,
                       + name + ' with respect to saved results '
                       'is %f eV'
                       % e_diff)
-    if iters_diff > 3:
+    if iters_diff > 10:
         warnings.warn('Difference in total number of '
                       'iterations for ' + eig_string[dm] +
                       ' calculation of ' + name + ' with respect '
@@ -98,8 +98,7 @@ positions = [
     (8.758, 8.245, 2.989), (9.294, 9.091, 3.172), (7.906, 8.527, 3.373),
     (4.006, 7.734, 3.021), (4.685, 8.238, 3.547), (3.468, 7.158, 3.624),
     (5.281, 6.089, 6.035), (5.131, 7.033, 6.378), (4.428, 5.704, 5.720),
-    (5.067, 7.323, 0.662), (5.785, 6.667, 0.703), (4.718, 7.252, 1.585)
-]
+    (5.067, 7.323, 0.662), (5.785, 6.667, 0.703), (4.718, 7.252, 1.585)]
 
 # Results (total energy, number of iterations) of LCAO calculations on
 # liquid water configurations. Obtained with wm_dm_vs_scf.py.

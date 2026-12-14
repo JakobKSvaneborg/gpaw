@@ -37,7 +37,8 @@ class PW(Mode):
                  pulay_stress: float | None = None,
                  dedecut: float | str | None = None,
                  force_complex_dtype: bool = False,
-                 interpolation: str | int = 'fft'):
+                 interpolation: str | int = 'fft',
+                 soc=None):
         """Plane-wave basis mode.
 
         Only one of ``dedecut`` and ``pulay_stress`` can be used.
@@ -84,8 +85,8 @@ class PW(Mode):
             self.cell_cv = None
         else:
             self.cell_cv = cell / Bohr
-
         super().__init__(force_complex_dtype)
+        self.soc = soc
 
     def __call__(self, parallel, initksl, gd, **kwargs):
         dedepsilon = 0.0
@@ -123,6 +124,8 @@ class PW(Mode):
             dct['dedecut'] = self.dedecut
         if self.interpolation != 'fft':
             dct['interpolation'] = self.interpolation
+        if self.soc is not None:
+            dct['soc'] = self.soc
         return dct
 
 
@@ -288,7 +291,7 @@ class PWWaveFunctions(FDPWWaveFunctions):
             if psit_G is not None:
                 psit_R = self.pd.ifft(psit_G, kpt.q, local=True, safe=False)
                 psit_R *= vt_R
-                self.pd.fftplan.execute()
+                self.pd.fftplans.fft()
                 vtpsit_G = self.pd.tmp_Q.ravel()[Q_G]
             else:
                 vtpsit_G = self.pd.tmp_G
@@ -453,7 +456,7 @@ class PWWaveFunctions(FDPWWaveFunctions):
                 if Gpsit_G is not None:
                     a_R = self.pd.ifft(Gpsit_G, kpt.q, local=True, safe=False)
                     a_R *= dedtaut_R
-                    self.pd.fftplan.execute()
+                    self.pd.fftplans.fft()
                     a_R = self.pd.tmp_Q.ravel()[Q_G]
                 else:
                     a_R = self.pd.tmp_G

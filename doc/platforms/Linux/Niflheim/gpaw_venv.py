@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Install gpaw on Niflheim in a virtual environment.
 
+See https://wiki.fysik.dtu.dk/Niflheim_users/Niflheim_Getting_Started/
+
 Also installs ase, ase-ext, spglib, sklearn and myqueue.
 """
 import argparse
@@ -19,14 +21,11 @@ fversion = 'cpython-313'
 
 # Niflheim login hosts, with the oldest architecture as the first
 nifllogin = [
-    'slid2',  # broadwell_el8 (xeon24el8)
     'slid',  # broadwell_el9 (xeon24el9)
     'vid',  # skylake_el9 (xeon40el9, sm3090el9)
-    'hrid',  # icelake_el9 (xeon56el9, a100el9)
-    'surt',  # icelake (xeon56, a100)
+    'surt',  # icelake_el9 (xeon56el9, a100el9)
     'sara',  # saphirerapids_el9 (xeon32el9, h200el9)
-    'fjorm',  # epyc9004_el9 (epyc96el9)
-    'svol']  # skylake_el8 (sm3090el8)
+    'fjorm']  # epyc9004_el9 (epyc96el9)
 
 # Easybuild uses a hierarchy of toolchains for the main foss and intel
 # chains.  The order in the tuples before are
@@ -44,16 +43,13 @@ toolchains = {
         mathchain='gfbf-2025b',
         compchain='GCC-14.3.0',
         mpiname='gompi',
-        corechain=_gcccore,
-    ),
+        corechain=_gcccore),
     'intel': dict(
         fullchain='intel-2025b',
         mathchain='iimkl-2025b',
         compchain='intel-compilers-2025.2.0',
         mpiname='iimpi',
-        corechain=_gcccore,
-    )
-}
+        corechain=_gcccore)}
 
 # These modules are always loaded
 module_cmds_all = """\
@@ -80,25 +76,19 @@ module_cmds_tc = {
     'foss': """\
 module load libvdwxc/0.5.0-{fullchain}
 """,
-    'intel': ""
-}
+    'intel': ''}
 
 # Arch dependend modules for GPU stuff - not loaded with --piponly
 module_cmds_gpu = """\
-if [ "$CPU_ARCH" == "icelake" ] && [ {fullchain} == "foss-2025b" ];\
-then module load CuPy/13.6.0-{fullchain}-CUDA-12.9.1;fi
 if [ "$CPU_ARCH" == "icelake_el9" ] && [ {fullchain} == "foss-2025b" ];\
 then module load CuPy/13.6.0-{fullchain}-CUDA-12.9.1;fi
-if [ "$CPU_ARCH" == "sapphirerapids" ] && [ {fullchain} == "foss-2025b" ];\
-then module load CuPy/13.6.0-{fullchain}-CUDA-12.9.1;fi
-if [ "$CPU_ARCH" == "skylake_el8" ] && [ {fullchain} == "foss-2025b" ];\
+if [ "$CPU_ARCH" == "sapphirerapids_el9" ] && [ {fullchain} == "foss-2025b" ];\
 then module load CuPy/13.6.0-{fullchain}-CUDA-12.9.1;fi
 if [ "$CPU_ARCH" == "skylake_el9" ] && [ {fullchain} == "foss-2025b" ];\
 then module load CuPy/13.6.0-{fullchain}-CUDA-12.9.1;fi
 if [ "$SLURM_JOB_PARTITION" == "a100" ] \
  || [ "$SLURM_JOB_PARTITION" == "a100_week" ] \
  || [ "$SLURM_JOB_PARTITION" == "a100el9" ] \
- || [ "$SLURM_JOB_PARTITION" == "sm3090el8" ] \
  || [ "$SLURM_JOB_PARTITION" == "sm3090el9" ] \
  || [ "$SLURM_JOB_PARTITION" == "sm3090el9_768" ] \
  || [ "$SLURM_JOB_PARTITION" == "sm3090el9_devel" ] \
@@ -149,11 +139,15 @@ def compile_gpaw_c_code(gpaw: Path, activate: Path, intel_only: bool) -> None:
     for host in nifllogin:
         if host == 'fjorm' and intel_only:
             continue
-        run(f'time ssh {host} ". {activate} && GPAW_BUILD_JOBS=16 pip install -q --no-build-isolation -e {gpaw}[docs]"')
+        run(f'time ssh {host} ". {activate} && GPAW_BUILD_JOBS=16 '
+            f'pip install -q --no-build-isolation -e {gpaw}[docs]"')
         # Save compiled file
-        remote_arch = run(f"ssh {host} 'echo $CPU_ARCH'", capture_output=True).stdout.decode().strip()  # Single quote needed in command
+        # Single quote needed in command
+        remote_arch = run(f"ssh {host} 'echo $CPU_ARCH'",
+                          capture_output=True).stdout.decode().strip()
         paths = list(gpaw.glob('_gpaw.*.so'))
-        assert len(paths) == 1, f'Expected one shared library, found {str(paths)}'
+        assert len(paths) == 1, ('Expected one shared library, '
+                                 f'found {str(paths)}')
         path = paths[0]
         targetpath = gpaw / 'niflheim_build' / remote_arch
         print(f'Moving {path} to {targetpath}')

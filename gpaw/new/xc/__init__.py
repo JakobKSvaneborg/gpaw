@@ -20,6 +20,7 @@ from gpaw.xc.hybrid import HybridXC as OldHybridXC
 from gpaw.xc.libvdwxc import VDWXC
 from gpaw.xc.mgga import MGGA
 from gpaw.xc.vdw import VDWFunctionalBase
+from gpaw.mpi import serial_comm
 from gpaw.new.xc.paw_xc_batch import pack_xc_batches, unpack_xc_batches
 
 
@@ -268,8 +269,7 @@ class GGAFunctional(LDAFunctional):
 
     def _stress(self,  # type: ignore
                 e_r, nt_sr, vt_sr, sigma_xr, dedsigma_xr,
-                gradn_svr,
-                ) -> Array2D:
+                gradn_svr) -> Array2D:
         stress_vv = super()._stress(e_r, nt_sr, vt_sr)
         P = 0.0
         for sigma_r, dedsigma_r in zip(sigma_xr, dedsigma_xr):
@@ -309,9 +309,18 @@ def gradient_and_sigma(grad_v, n_sr: UGArray) -> tuple[UGArray, UGArray]:
     xp = n_sr.xp
 
     gradn_svr = n_sr.desc.empty((nspins, 3), xp=xp)
+    if xp is not np:
+        # Calculating the gradients on the GPU is currently broken,
+        # so we do it on the CPU:
+        n_sr = n_sr.to_xp(np)
+        gradn_r = n_sr.desc.empty()
     for v, grad in enumerate(grad_v):
         for s in range(nspins):
-            grad(n_sr[s], gradn_svr[s, v])
+            if xp is np:
+                grad(n_sr[s], gradn_svr[s, v])
+            else:
+                grad(n_sr[s], gradn_r)
+                gradn_svr.data[s, v].set(gradn_r.data)
 
     sigma_xr = n_sr.desc.empty(nspins * 2 - 1, xp=xp)
     dot_product(gradn_svr[0], None, sigma_xr[0])
@@ -391,7 +400,6 @@ class MGGAFunctional(GGAFunctional):
         args += (taut_sr, dedtaut_sr)
         kwargs['taut_swR'] = taut_swR
         kwargs['interpolate'] = interpolate
-
         return args, kwargs
 
     def _stress(self,  # type: ignore
@@ -441,7 +449,6 @@ def _taut(ibzwfs: IBZWaveFunctions, grid: UGDesc) -> UGArray | None:
     dpsit1_vR = grid.new(comm=None, dtype=ibzwfs.dtype).empty(3)
     taut1_swR = grid.new(comm=None).zeros((ibzwfs.nspins, 6))
     assert isinstance(taut1_swR, UGArray)  # Argggghhh!
-    domain_comm = grid.comm
 
     for wfs in ibzwfs:
         assert isinstance(wfs, PWFDWaveFunctions)
@@ -449,19 +456,20 @@ def _taut(ibzwfs: IBZWaveFunctions, grid: UGDesc) -> UGArray | None:
         pw = psit_nG.desc
 
         pw1 = pw.new(comm=None)
-        psit1_G = pw1.empty()
+        psit_yG = pw1.empty(1)
         iGpsit1_G = pw1.empty()
         Gplusk1_Gv = pw1.reciprocal_vectors()
 
         occ_n = wfs.weight * wfs.spin_degeneracy * wfs.myocc_n
 
         (N,) = psit_nG.mydims
-        for n1 in range(0, N, domain_comm.size):
-            n2 = min(n1 + domain_comm.size, N)
-            psit_nG[n1:n2].gather_all(psit1_G)
-            n = n1 + domain_comm.rank
-            if n >= N:
+        for n_x, psit_xG in psit_nG.fullshape_iter_by_dims(psit_yG):
+            # TODO: Vectorize me
+            if len(n_x) == 0:
+                # No data
                 continue
+            n = n_x[0]
+            psit1_G = psit_xG[0]
             f = occ_n[n]
             if f == 0.0:
                 continue
@@ -477,16 +485,16 @@ def _taut(ibzwfs: IBZWaveFunctions, grid: UGDesc) -> UGArray | None:
                              dpsit1_vR[v2].data).real)
                     w += 1
 
-    ibzwfs.kpt_comm.sum(taut1_swR.data, 0)
-    if ibzwfs.kpt_comm.rank == 0:
-        ibzwfs.band_comm.sum(taut1_swR.data, 0)
-        if ibzwfs.band_comm.rank == 0:
-            domain_comm.sum(taut1_swR.data, 0)
-            if domain_comm.rank == 0:
-                symmetries = ibzwfs.ibz.symmetries
-                taut1_swR.symmetrize(symmetries.rotation_scc,
-                                     symmetries.translation_sc)
-            taut_swR = grid.empty((ibzwfs.nspins, 6))
-            taut_swR.scatter_from(taut1_swR)
-            return taut_swR
+    ibzwfs.comm.sum(taut1_swR.data, 0)
+    if ibzwfs.comm.rank == 0:
+        symmetries = ibzwfs.ibz.symmetries
+        taut1_swR.symmetrize(symmetries.rotation_scc,
+                             symmetries.translation_sc)
+    domain_complementary_comm = (ibzwfs.kpt_band_comm
+                                 if grid.comm.size < ibzwfs.comm.size
+                                 else serial_comm)
+    if domain_complementary_comm.rank == 0:
+        taut_swR = grid.empty((ibzwfs.nspins, 6))
+        taut_swR.scatter_from(taut1_swR)
+        return taut_swR
     return None
