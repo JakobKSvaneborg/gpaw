@@ -72,7 +72,7 @@ where the so-called *z-factor* `z_F` is
 
 .. math::
 
-   z_F(G_z) = \int_{z_c - \frac{L}{2}}^{z_c + \frac{L}{2}} e^{i G_z z} z \mathrm{d}z   	= -\frac{i e^{i G_z z_c}}{G_z^2} \left[G_z L \cos\left(\frac{G_z L}{2}\right) - 2 \sin\left(\frac{G_z L}{2}\right)\right],
+   z_F(G_z) = \int_{z_c - \frac{L}{2}}^{z_c + \frac{L}{2}} e^{i G_z z} z \mathrm{d}z    = -\frac{i e^{i G_z z_c}}{G_z^2} \left[G_z L \cos\left(\frac{G_z L}{2}\right) - 2 \sin\left(\frac{G_z L}{2}\right)\right],
 
 and `z_F^*` is the complex conjugate of `z_F`.
 
