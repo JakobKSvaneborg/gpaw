@@ -22,7 +22,7 @@ Program
 Tuesday
 -------
 
-:14:00:
+:14\:00:
 
   **Jens Jørgen Mortensen**
 
@@ -32,7 +32,7 @@ Tuesday
   Discussion of changes taking place in the code at the moment and how
   that will affect all of us in the future.
 
-:14:25:
+:14\:25:
 
   **Aleksei Ivanov**
 
@@ -50,7 +50,7 @@ Tuesday
   prospects on using GPAW for quantum embedding theories such as the
   density matrix embedding theory.
 
-:14:50:
+:14\:50:
 
   **Marko Melander**
 
@@ -59,17 +59,17 @@ Tuesday
   CIP-DFT and its further development as well as working towards
   integrating Poisson-Boltzmann models in the main GPAW version.
 
-:15:15:
+:15\:15:
 
   **Break**
 
-:15:25:
+:15\:25:
 
   **Colin Baker**
 
   *Porting SJM into planewave mode*
 
-:15:50:
+:15\:50:
 
   **Kyle Bystrom**
 
@@ -82,13 +82,13 @@ Tuesday
   algorithm and plans to extend it to van der Waals functionals and
   orbital-dependent features.
 
-:16:15:
+:16\:15:
 
   **Pooria Dabbaghi**
 
   *Implementing an inverse Kohn-Sham scheme within the PAW formalism*
 
-:16:40:
+:16\:40:
 
   **Anubhab Haldar**
 
@@ -98,13 +98,13 @@ Tuesday
 Wednesday
 ---------
 
-:14:00:
+:14\:00:
 
   **Mikael Kuisma**
 
   *Running calculations on GPUs*
 
-:14:25:
+:14\:25:
 
   **Tuomas Rossi**
 
@@ -113,17 +113,17 @@ Wednesday
   I will discuss the portability approach in GPAW to support both
   NVIDIA and AMD GPUs.
 
-:14:50:
+:14\:50:
 
   **Ask Hjorth Larsen**
 
   *Testing the code on our new CI-runner + response-code refactoring*
 
-:15:15:
+:15\:15:
 
   **Break**
 
-:15:25:
+:15\:25:
 
   **Gianluca Levi**
 
@@ -132,22 +132,22 @@ Wednesday
   The current status of the implementation, what is missing and what
   are the new features that I'd like to implement next.
 
-:15:50:
+:15\:50:
 
   **Gianluca Levi**
 
   *Self-interaction correction*
 
-:16:15:
+:16\:15:
 
   **Vladimír Zobač**
 
   *Ehrenfest molecular dynamics with LCAO basis*
 
-:16:40:
+:16\:40:
 
   *General discussion*
 
-:17:05:
+:17\:05:
 
   *The end*
