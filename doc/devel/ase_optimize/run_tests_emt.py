@@ -1,6 +1,6 @@
 import ase.db
 from ase.calculators.emt import EMT
-from ase.optimize.test.test import (test_optimizer, all_optimizers,
+from ase.optimize.test.test import (check_optimizer, all_optimizers,
                                     get_optimizer)
 import warnings
 
@@ -24,4 +24,4 @@ with warnings.catch_warnings(category=UserWarning):
             continue
         print(opt)
         optimizer = get_optimizer(opt)
-        test_optimizer(systems, optimizer, EMT, 'emt-', db)
+        check_optimizer(systems, optimizer, EMT, 'emt-', db)

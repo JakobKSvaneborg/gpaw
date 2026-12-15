@@ -54,7 +54,7 @@ occcalc = create_occ_calc({'name': 'fermi-dirac', 'width': 0.001})
 soc_tp = np.array([])
 for theta, phi in zip(theta_tp, phi_tp):
     en_soc = soc_eigenstates(
-        calc=calc,
+        calc,
         projected=True,
         theta=theta,
         phi=phi,
