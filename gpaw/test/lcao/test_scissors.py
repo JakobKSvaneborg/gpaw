@@ -7,8 +7,7 @@ from gpaw import GPAW
 from gpaw.spinorbit import soc_eigenstates
 
 
-@pytest.mark.parametrize('tag', [0, '0'])
-def test_scissors(tag):
+def test_scissors(tag=0):
     """Opens gap in one of two isolated H2 moleculs."""
     h2 = Atoms('2H2',
                [[0, 0, 0], [0, 0, 0.74],

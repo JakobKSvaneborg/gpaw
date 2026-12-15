@@ -13,7 +13,7 @@ from gpaw.new.symmetry import Symmetries
 
 
 def non_self_consistent_scissors_shift(
-        shifts: dict[int | str, list[float]],
+        shifts: dict[int, list[float]],
         dft: DFT) -> np.ndarray:
     """Apply non self-consistent scissors shift.
 
@@ -37,6 +37,8 @@ def non_self_consistent_scissors_shift(
           {1: (-0.5, 0.5)}
           dft)
     """
+    if not all(type(k) == int for k in shifts):
+        raise TypeError("All dictonary keys must be of type int")
     ibzwfs = dft.ibzwfs
     check_symmetries(ibzwfs.ibz.symmetries, shifts, dft.atoms.get_tags())
     shifts = {k: [homo / Ha, lumo / Ha]
@@ -71,7 +73,7 @@ def check_symmetries(symmetries: Symmetries,
     b_sa = symmetries.atommap_sa
     shift_a = np.asarray([(0, 0)] * len(tags))
     for tag, values in shifts.items():
-        shift_a[tags.astype(str) == str(tag)] = values
+        shift_a[tags == tag] = values
     for b_a in b_sa:
         for a, b in enumerate(b_a):
             if not np.allclose(shift_a[a], shift_a[b]):
@@ -83,10 +85,12 @@ def check_symmetries(symmetries: Symmetries,
 class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __init__(self,
                  basis,
-                 shifts: dict[Any, list[float]],
+                 shifts: dict[int, list[float]],
                  tags: list[Any],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
+        if not all(type(k) == int for k in shifts):
+            raise TypeError("All dictonary keys must be of type int")
         check_symmetries(symmetries, shifts, tags)
         super().__init__(basis)
         self.shifts = {k: [homo / Ha, lumo / Ha]
@@ -159,8 +163,7 @@ class MyMatCalc:
 
         nao_a = np.array([setup.nao for setup in wfs.setups])
         a_M = np.repeat(np.arange(len(nao_a)), nao_a)
-        tags_a = np.asarray(self.tags).astype(str)
-        tag_M = tags_a[a_M]
+        tag_M = self.tags[a_M]
 
         for tag, (homo, lumo) in self.shifts.items():
             M_m = np.flatnonzero(tag_M == tag)
@@ -208,11 +211,10 @@ class MyMatCalc:
 
         nao_a = np.array([setup.nao for setup in wfs.setups])
         a_M = np.repeat(np.arange(len(nao_a)), nao_a)
-        tags_a = np.asarray(self.tags).astype(str)
-        tag_M = tags_a[a_M]
+        tag_M = self.tags[a_M]
 
         for tag, (homo, lumo) in self.shifts.items():
-            M_m = np.flatnonzero(tag_M == str(tag))
+            M_m = np.flatnonzero(tag_M == tag)
             if len(M_m) == 0:
                 continue
 
