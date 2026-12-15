@@ -37,7 +37,7 @@ def non_self_consistent_scissors_shift(
           {1: (-0.5, 0.5)}
           dft)
     """
-    if not all(type(k) == int for k in shifts):
+    if not all(type(k) is int for k in shifts):
         raise TypeError("All dictonary keys must be of type int")
     ibzwfs = dft.ibzwfs
     check_symmetries(ibzwfs.ibz.symmetries, shifts, dft.atoms.get_tags())
@@ -89,7 +89,7 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
                  tags: list[Any],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
-        if not all(type(k) == int for k in shifts):
+        if not all(type(k) is int for k in shifts):
             raise TypeError("All dictonary keys must be of type int")
         check_symmetries(symmetries, shifts, tags)
         super().__init__(basis)
