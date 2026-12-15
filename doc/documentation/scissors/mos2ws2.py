@@ -1,9 +1,8 @@
 from ase.build import mx2
 from gpaw import GPAW
-from typing import Any
 
 
-def mos2wds(shifts: dict[Any, (float, float)], tag: str) -> None:
+def mos2wds(shifts: dict[int | str, (float, float)], tag: str) -> None:
     """WS2 layer on top of MoS2 layer."""
     atoms = mx2(formula='MoS2', kind='2H', a=3.184, thickness=3.13,
                 size=(1, 1, 1), tags=[1, 1, 1])

@@ -13,7 +13,7 @@ from gpaw.new.symmetry import Symmetries
 
 
 def non_self_consistent_scissors_shift(
-        shifts: dict[Any, list[float]],
+        shifts: dict[int | str, list[float]],
         dft: DFT) -> np.ndarray:
     """Apply non self-consistent scissors shift.
 
@@ -39,8 +39,8 @@ def non_self_consistent_scissors_shift(
     """
     ibzwfs = dft.ibzwfs
     check_symmetries(ibzwfs.ibz.symmetries, shifts, dft.atoms.get_tags())
-    shifts = dict([(k, [homo / Ha, lumo / Ha])
-                  for k, (homo, lumo) in shifts.items()])
+    shifts = {k: [homo / Ha, lumo / Ha]
+              for k, (homo, lumo) in shifts.items()}
     matcalc = dft.scf_loop.hamiltonian.create_hamiltonian_matrix_calculator(
         dft.potential)
     matcalc = MyMatCalc(matcalc, shifts, dft.atoms.get_tags())
@@ -89,8 +89,8 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
         """Scissors-operator eigensolver."""
         check_symmetries(symmetries, shifts, tags)
         super().__init__(basis)
-        self.shifts = dict([(k, [homo / Ha, lumo / Ha])
-                           for k, (homo, lumo) in shifts.items()])
+        self.shifts = {k: [homo / Ha, lumo / Ha]
+                       for k, (homo, lumo) in shifts.items()}
         self.tags = tags
 
     def iterate(self,
