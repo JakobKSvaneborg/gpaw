@@ -391,7 +391,7 @@ class RMMDIIS(PWFDEigensolverParameter):
 class LCAOEigensolver(Eigensolver):
     name = 'lcao'
 
-    def build_lcao(self, basis, relpos_ac, cell_cv, symmetries):
+    def build_lcao(self, basis, atoms, symmetries):
         from gpaw.new.lcao.eigensolver import LCAOEigensolver as LCAOES
         return LCAOES(basis)
 
@@ -400,9 +400,9 @@ class LCAOEigensolver(Eigensolver):
 
 
 class HybridLCAOEigensolver(LCAOEigensolver):
-    def build_lcao(self, basis, relpos_ac, cell_cv, symmetries):
+    def build_lcao(self, basis, atoms, symmetries):
         from gpaw.new.lcao.hybrids import HybridLCAOEigensolver as HLCAOES
-        return HLCAOES(basis, relpos_ac, cell_cv)
+        return HLCAOES(basis)
 
 
 class Scissors(LCAOEigensolver):
@@ -414,10 +414,11 @@ class Scissors(LCAOEigensolver):
     def todict(self):
         return {'shifts': self.shifts}
 
-    def build_lcao(self, basis, relpos_ac, cell_cv, symmetries):
+    def build_lcao(self, basis, atoms, symmetries):
         from gpaw.lcao.scissors import ScissorsLCAOEigensolver
         return ScissorsLCAOEigensolver(basis,
                                        self.shifts,
+                                       atoms.get_tags(),
                                        symmetries)
 
 

@@ -2558,7 +2558,7 @@ class GPWFiles(CachedFilesHandler):
         """
         Silicon with self-consistent scissors eigensolver
         """
-        shifts = [(0.0, -0.0, 2)]
+        shifts = {0: [0.0, -0.0]}
         atoms = bulk('Si')
         Nk = 2
         calc = self.GPAW(
