@@ -2,7 +2,7 @@ from ase.build import mx2
 from gpaw import GPAW
 
 
-def mos2wds(shifts: dict[int | str, (float, float)], tag: str) -> None:
+def mos2wds(shifts: dict[int, list[float]], tag: str) -> None:
     """WS2 layer on top of MoS2 layer."""
     atoms = mx2(formula='MoS2', kind='2H', a=3.184, thickness=3.13,
                 size=(1, 1, 1), tags=[1, 1, 1])
@@ -29,6 +29,6 @@ def mos2wds(shifts: dict[int | str, (float, float)], tag: str) -> None:
 
 if __name__ == '__main__':
     for i, shifts in enumerate([{},
-                                {1: (-0.5, 0.5)},
-                                {1: (0.5, 0.5), 2: (-0.5, -0.5)}]):
+                                {1: [-0.5, 0.5]},
+                                {1: [0.5, 0.5], 2: [-0.5, -0.5]}]):
         mos2wds(shifts, f'mos2ws2-{i}')
