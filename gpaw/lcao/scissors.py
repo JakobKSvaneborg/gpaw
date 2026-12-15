@@ -86,7 +86,7 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __init__(self,
                  basis,
                  shifts: dict[int, list[float]],
-                 tags: list[Any],
+                 tags: list[int],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
         if not all(type(k) is int for k in shifts):
@@ -124,7 +124,8 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
         txt = DirectLCAO.__repr__(self)
         txt += '\n    Scissors operators:\n'
         for tag, (homo, lumo) in self.shifts.items():
-            txt += (f'      Atoms tagged: {tag}: '
+            n_atoms = sum(self.tags == tag)
+            txt += (f'    {n_atoms} atoms tagged: {tag}: '
                     f'VB: {homo * Ha:+.3f} eV, '
                     f'CB: {lumo * Ha:+.3f} eV\n')
         return txt
