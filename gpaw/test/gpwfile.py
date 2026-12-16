@@ -477,6 +477,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_lcaosic(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(force_complex_dtype=True),
             h=0.22,
             occupations={'name': 'fixed-uniform'},
@@ -495,6 +496,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_lcaosic_innerloop(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(force_complex_dtype=True),
             h=0.22,
             occupations={'name': 'fixed-uniform'},
@@ -515,6 +517,7 @@ class GPWFiles(CachedFilesHandler):
         atm = self.h2o_maker(vacuum=3.0)
         calc = self.GPAW(
             mode=LCAO(force_complex_dtype=True),
+            legacy_gpaw=True,
             h=0.24,
             basis='sz(dzp)',
             spinpol=True,
@@ -545,6 +548,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_gmf_lcaosic(self):
         atm = self.h2o_maker(vacuum=3.0)
         calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(),
             basis='sz(dzp)',
             h=0.24,

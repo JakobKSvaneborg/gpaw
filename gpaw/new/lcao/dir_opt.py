@@ -24,7 +24,7 @@ class DirOptLCAO(LCAOEigensolver):
                  occ_calc,
                  mixer,
                  representation='sparse',
-                 update_ref_orbitals_counter=20,
+                 update_ref_orbs_counter=20,
                  matrix_exp='pade-approx',
                  searchdir_algo=None,
                  linesearch_algo={'name': 'max-step',
@@ -79,7 +79,7 @@ class DirOptLCAO(LCAOEigensolver):
         self.name = 'etdm-lcao'
         self.representation = representation
         self.matrix_exp = matrix_exp
-        self.update_ref_orbitals_counter = update_ref_orbitals_counter
+        self.update_ref_orbs_counter = update_ref_orbs_counter
         self.searchdir_algo = searchdir_algo
 
         # determine search direction algorithm
@@ -304,7 +304,7 @@ class DirOptLCAO(LCAOEigensolver):
         """
         Update reference orbitals and reset search direction algorithm
         """
-        counter = self.update_ref_orbitals_counter
+        counter = self.update_ref_orbs_counter
 
         if force or (self.iter % counter == 0 and self.iter > 1):
             # set reference orbitals

@@ -42,7 +42,7 @@ class DirectOptimizationLcao(Eigensolver):
                  representation='sparse',
                  matrix_exp='pade-approx',
                  searchdir_algo=None,
-                 update_ref_orbitals_counter=20,
+                 update_ref_orbs_counter=20,
                  linesearch_algo={'name': 'max-step',
                                   'max_step': 0.25},
                  excited_state=False
@@ -50,7 +50,7 @@ class DirectOptimizationLcao(Eigensolver):
 
         self.representation = representation
         self.matrix_exp = matrix_exp
-        self.update_ref_orbitals_counter = update_ref_orbitals_counter
+        self.update_ref_orbs_counter = update_ref_orbs_counter
         self.searchdir_algo = searchdir_algo
         self.linesearch_algo = linesearch_algo
         self.excited_state = excited_state
@@ -58,8 +58,8 @@ class DirectOptimizationLcao(Eigensolver):
     def todict(self):
         return {'representation': self.representation,
                 'matrix_exp': self.matrix_exp,
-                'update_ref_orbitals_counter':
-                    self.update_ref_orbitals_counter,
+                'update_ref_orbs_counter':
+                    self.update_ref_orbs_counter,
                 'searchdir_algo': self.searchdir_algo,
                 'linesearch_algo': self.linesearch_algo,
                 'excited_state': self.excited_state}
@@ -71,7 +71,7 @@ class DirectOptimizationLcao(Eigensolver):
             representation=self.representation,
             matrix_exp=self.matrix_exp,
             searchdir_algo=self.searchdir_algo,
-            update_ref_orbitals_counter=self.update_ref_orbitals_counter,
+            update_ref_orbs_counter=self.update_ref_orbs_counter,
             occ_calc=occ_calc,
             mixer=mixer,
             linesearch_algo=self.linesearch_algo,
