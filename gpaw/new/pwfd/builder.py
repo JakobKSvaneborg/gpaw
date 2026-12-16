@@ -23,8 +23,13 @@ class PWFDDFTComponentsBuilder(DFTComponentsBuilder):
                           qspiral @ self.grid.icell * (2 * pi))
 
     def create_eigensolver(self, hamiltonian):
-        from gpaw.dft import DefaultEigensolver
+        from gpaw.dft import DefaultEigensolver, Scissors
         es = self.params.eigensolver
+        if isinstance(es, Scissors):
+            if self.mode != 'pw':
+                raise NotImplementedError('Scissors requires LCAO or PW mode')
+            # In PW mode the correction lives in the Hamiltonian.
+            es = DefaultEigensolver({})
         if isinstance(es, DefaultEigensolver):
             es = es.from_param({'name': 'ppcg', **es.params})
         return es.build(

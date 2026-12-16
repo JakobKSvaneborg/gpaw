@@ -2,7 +2,7 @@ from ase.build import mx2
 from gpaw.new.ase_interface import GPAW
 
 
-def mos2wds(shifts: list[tuple[float, float, int]], tag: str) -> None:
+def bilayer():
     """WS2 layer on top of MoS2 layer."""
     atoms = mx2(formula='MoS2', kind='2H', a=3.184, thickness=3.13,
                 size=(1, 1, 1))
@@ -11,6 +11,11 @@ def mos2wds(shifts: list[tuple[float, float, int]], tag: str) -> None:
     atoms.positions[3:, 2] += 3.6 + (3.13 + 3.15) / 2
     atoms.positions[3:] += [-1 / 3, 1 / 3, 0] @ atoms.cell
     atoms.center(vacuum=6.0, axis=2)
+    return atoms
+
+
+def mos2wds(shifts: list[tuple[float, float, int]], tag: str) -> None:
+    atoms = bilayer()
     k = 6
     atoms.calc = GPAW(mode='lcao',
                       basis='dzp',

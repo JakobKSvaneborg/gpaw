@@ -171,6 +171,21 @@ class PWDFTComponentsBuilder(PWFDDFTComponentsBuilder):
             extensions=extensions)
 
     def create_hamiltonian_operator(self, blocksize=10):
+        from gpaw.dft import Scissors
+
+        es = self.params.eigensolver
+        if isinstance(es, Scissors) and es.shifts:
+            from gpaw.new.pw.scissors import ScissorsPWHamiltonian
+
+            if (self.ncomponents == 4 or self.xc.exx_fraction or
+                    self.gpu or self.dtype not in (float, complex) or
+                    self.communicators['b'].size > 1):
+                raise NotImplementedError(
+                    'PW scissors requires collinear semilocal DFT, '
+                    'double precision, CPU and parallel={"band": 1}')
+            return ScissorsPWHamiltonian(
+                self.grid, self.dtype, es.shifts, self.setups,
+                self.ibz.symmetries)
         if self.ncomponents < 4:
             if self.xc.exx_fraction == 0.0:
                 return PWHamiltonian(self.grid, self.dtype, self.xp)
