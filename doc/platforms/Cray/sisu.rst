@@ -1,7 +1,7 @@
 .. _sisu:
 
 ============================
-sisu.csc.fi  (Cray XC30) 
+sisu.csc.fi  (Cray XC30)
 ============================
 
 
@@ -11,12 +11,12 @@ sisu.csc.fi  (Cray XC30)
 GPAW
 ====
 
-These instructions for GPAW installation use the Scalable Python 
+These instructions for GPAW installation use the Scalable Python
 interpreter which reduces drastically the import time in massively parallel
-calculations. See the end of this document for installation instructions for 
+calculations. See the end of this document for installation instructions for
 Scalable Python.
 
-First, the serial version of code is built with serial HDF5 library, e.g. 
+First, the serial version of code is built with serial HDF5 library, e.g.
 for analysis purposes in the front-end::
 
   module load scalable-python
@@ -27,7 +27,7 @@ libxc)
 
 .. literalinclude:: customize_sisu.py
 
-Then build the code (no installation at this point yet) with the setup.py 
+Then build the code (no installation at this point yet) with the setup.py
 script::
 
   python setup.py build_ext
@@ -38,7 +38,7 @@ like::
   build/temp.linux-x86_64-2.6/c/hdf5.o: In function 'h5p_set_fapl_mpio':
   hdf5.c:(.text+0x1bad): undefined reference to 'H5Pset_fapl_mpio'
 
-Next, switch to the parallel version of HDF5 library and do build and install:: 
+Next, switch to the parallel version of HDF5 library and do build and install::
 
   module switch cray-hdf5 cray-hdf5-parallel
   python setup.py install --home=path_to_install_prefix
@@ -63,7 +63,7 @@ Scalable Python
 Standard Python interpreter has serious bottleneck in large scale parallel
 calculations when many MPI tasks perform the same I/O operations during the
 import statements. Scalable Python `<https://gitorious.org/scalable-python>`_
-reduces the import time by having only single MPI task to perform import 
+reduces the import time by having only single MPI task to perform import
 related I/O operations and using then MPI for broadcasting the data.
 
 First, download the source code and switch to GNU environment::

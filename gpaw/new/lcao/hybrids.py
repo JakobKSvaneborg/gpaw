@@ -21,9 +21,8 @@ class HybridXCFunctional:
 
 
 class HybridLCAOEigensolver(LCAOEigensolver):
-    def __init__(self, basis, relpos_ac, cell_cv):
+    def __init__(self, basis):
         super().__init__(basis)
-        print(relpos_ac, cell_cv)
 
     def iterate(self,
                 ibzwfs,

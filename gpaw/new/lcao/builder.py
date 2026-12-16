@@ -51,6 +51,7 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
         self.electrostatic_potential_desc = (
             self.builder.electrostatic_potential_desc)
         self.interpolation_desc = self.builder.interpolation_desc
+        self.atoms = atoms
 
     def calculate_number_of_grid_points(self):
         return self.builder.calculate_number_of_grid_points()
@@ -86,8 +87,7 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
                 name = 'lcao'
             es = es.from_param({'name': name, **es.params})
         eigensolver = es.build_lcao(self.basis,
-                                    self.relpos_ac,
-                                    self.grid.cell_cv,
+                                    self.atoms,
                                     self.ibz.symmetries,
                                     hamiltonian,
                                     occ_calc,

@@ -160,3 +160,4 @@ print(atoms.get_number_of_degrees_of_freedom(), len(atoms)*3)
 
 # Delay before exiting to see plots
 plt.pause(5)
+

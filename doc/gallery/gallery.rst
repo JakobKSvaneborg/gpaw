@@ -16,7 +16,7 @@ Electron localization function (ELF)
 Water molecule (ELF=0.8):
 
 .. raw:: html
-	:file: h2o-elf.html
+         :file: h2o-elf.html
 
 :mod:`gpaw.elf`, :download:`h2o-elf.py`.
 

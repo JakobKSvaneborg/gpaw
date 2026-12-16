@@ -1,10 +1,9 @@
 """Scissors operator for LCAO."""
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import numpy as np
 from ase.units import Ha
+from typing import Any
 
 from gpaw.core.matrix import Matrix
 from gpaw.dft import DFT
@@ -14,7 +13,7 @@ from gpaw.new.symmetry import Symmetries
 
 
 def non_self_consistent_scissors_shift(
-        shifts: Sequence[tuple[float, float, int]],
+        shifts: dict[int, list[float]],
         dft: DFT) -> np.ndarray:
     """Apply non self-consistent scissors shift.
 
@@ -24,28 +23,29 @@ def non_self_consistent_scissors_shift(
 
     shaped ndarray in eV units.
 
-    The *shifts* are given as a sequence of tuples
+    The *shifts* are given as a dictonary of tuples where the
+    key is the same as the tag of the atoms to be affected
     (energy shifts in eV)::
 
-        [(<shift for occupied states>,
-          <shift for unoccupied states>,
-          <number of atoms>),
-         ...]
+        {0: (<shift for occupied states>,
+          <shift for unoccupied states>),
+         ...}
 
-    Here we open a gap for states on atoms with indices 3, 4 and 5::
+    Here we open a gap for states on atoms with tag 1::
 
       eig_skM = non_self_consistent_scissors_shift(
-          [(0.0, 0.0, 3),
-           (-0.5, 0.5, 3)],
+          {1: (-0.5, 0.5)}
           dft)
     """
+    if not all(type(k) is int for k in shifts):
+        raise TypeError("All dictonary keys must be of type int")
     ibzwfs = dft.ibzwfs
-    check_symmetries(ibzwfs.ibz.symmetries, shifts)
-    shifts = [(homo / Ha, lumo / Ha, natoms)
-              for homo, lumo, natoms in shifts]
+    check_symmetries(ibzwfs.ibz.symmetries, shifts, dft.atoms.get_tags())
+    shifts = {k: [homo / Ha, lumo / Ha]
+              for k, (homo, lumo) in shifts.items()}
     matcalc = dft.scf_loop.hamiltonian.create_hamiltonian_matrix_calculator(
         dft.potential)
-    matcalc = MyMatCalc(matcalc, shifts)
+    matcalc = MyMatCalc(matcalc, shifts, dft.atoms.get_tags())
     eig_skn = np.zeros((ibzwfs.nspins, len(ibzwfs.ibz), ibzwfs.nbands))
     for wfs in ibzwfs:
         H_MM = matcalc.calculate_matrix(wfs)
@@ -56,27 +56,27 @@ def non_self_consistent_scissors_shift(
 
 
 def check_symmetries(symmetries: Symmetries,
-                     shifts: Sequence[tuple[float, float, int]]) -> None:
+                     shifts: dict[Any, list[float]],
+                     tags) -> None:
     """Make sure shifts don't break any symmetries.
 
     >>> from gpaw.new.symmetry import create_symmetries_object
     >>> from ase import Atoms
-    >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)], cell=[3, 3, 3])
+    >>> atoms = Atoms('HH', [(0, 0, 1), (0, 0, -1)], cell=[3]*3, tags=[0, 1])
     >>> sym = create_symmetries_object(atoms)
-    >>> check_symmetries(sym, [(1.0, 1.0, 1)])
+    >>> check_symmetries(sym, {0: [1.0, 1.0]}, atoms.get_tags())
     Traceback (most recent call last):
         ...
     ValueError: A symmetry maps atom 0 onto atom 1,
     but those atoms have different scissors shifts
     """
     b_sa = symmetries.atommap_sa
-    shift_a = []
-    for ho, lu, natoms in shifts:
-        shift_a += [(ho, lu)] * natoms
-    shift_a += [(0.0, 0.0)] * (b_sa.shape[1] - len(shift_a))
+    shift_a = np.asarray([(0, 0)] * len(tags))
+    for tag, values in shifts.items():
+        shift_a[tags == tag] = values
     for b_a in b_sa:
         for a, b in enumerate(b_a):
-            if shift_a[a] != shift_a[b]:
+            if not np.allclose(shift_a[a], shift_a[b]):
                 raise ValueError(f'A symmetry maps atom {a} onto atom {b},\n'
                                  'but those atoms have different '
                                  'scissors shifts')
@@ -85,14 +85,17 @@ def check_symmetries(symmetries: Symmetries,
 class ScissorsLCAOEigensolver(LCAOEigensolver):
     def __init__(self,
                  basis,
-                 shifts: Sequence[tuple[float, float, int]],
+                 shifts: dict[int, list[float]],
+                 tags: list[int],
                  symmetries: Symmetries):
         """Scissors-operator eigensolver."""
-        check_symmetries(symmetries, shifts)
+        if not all(type(k) is int for k in shifts):
+            raise TypeError("All dictonary keys must be of type int")
+        check_symmetries(symmetries, shifts, tags)
         super().__init__(basis)
-        self.shifts = []
-        for homo, lumo, natoms in shifts:
-            self.shifts.append((homo / Ha, lumo / Ha, natoms))
+        self.shifts = {k: [homo / Ha, lumo / Ha]
+                       for k, (homo, lumo) in shifts.items()}
+        self.tags = tags
 
     def iterate(self,
                 ibzwfs,
@@ -115,25 +118,24 @@ class ScissorsLCAOEigensolver(LCAOEigensolver):
                  weight_n,
                  matrix_calculator):
         super().iterate1(wfs, weight_n,
-                         MyMatCalc(matrix_calculator, self.shifts))
+                         MyMatCalc(matrix_calculator, self.shifts, self.tags))
 
     def __repr__(self):
         txt = DirectLCAO.__repr__(self)
         txt += '\n    Scissors operators:\n'
-        a1 = 0
-        for homo, lumo, natoms in self.shifts:
-            a2 = a1 + natoms
-            txt += (f'      Atoms {a1}-{a2 - 1}: '
+        for tag, (homo, lumo) in self.shifts.items():
+            n_atoms = sum(self.tags == tag)
+            txt += (f'    {n_atoms} atoms tagged: {tag}: '
                     f'VB: {homo * Ha:+.3f} eV, '
                     f'CB: {lumo * Ha:+.3f} eV\n')
-            a1 = a2
         return txt
 
 
 class MyMatCalc:
-    def __init__(self, matcalc, shifts):
+    def __init__(self, matcalc, shifts, tags):
         self.matcalc = matcalc
         self.shifts = shifts
+        self.tags = tags
 
     def calculate_matrix(self, wfs):
         H_MM = self.matcalc.calculate_matrix(wfs)
@@ -160,16 +162,18 @@ class MyMatCalc:
         A_nM = C_nM[:nocc].conj() @ Z_MM
         R_MM = A_nM.conj().T @ A_nM
 
-        M1 = 0
-        a1 = 0
-        for homo, lumo, natoms in self.shifts:
-            a2 = a1 + natoms
-            M2 = M1 + sum(setup.nao for setup in wfs.setups[a1:a2])
-            H_MM.data += Z_MM[:, M1:M2] @ \
-                ((homo - lumo) * R_MM[M1:M2, M1:M2] + np.eye(M2 - M1) * lumo) \
-                @ Z_MM.conj().T[M1:M2, :]
-            a1 = a2
-            M1 = M2
+        nao_a = np.array([setup.nao for setup in wfs.setups])
+        a_M = np.repeat(np.arange(len(nao_a)), nao_a)
+        tag_M = self.tags[a_M]
+
+        for tag, (homo, lumo) in self.shifts.items():
+            M_m = np.flatnonzero(tag_M == tag)
+            if len(M_m) == 0:
+                continue
+
+            H_MM.data += Z_MM[:, M_m] @ \
+                ((homo - lumo) * R_MM[M_m, M_m] + np.eye(len(M_m) * lumo) \
+                @ Z_MM.conj().T[M_m, :]
 
         return H_MM
         '''
@@ -206,15 +210,19 @@ class MyMatCalc:
 
         n = Q_nM.shape[0]
 
-        M1 = 0
-        a1 = 0
-        for homo, lumo, natoms in self.shifts:
-            a2 = a1 + natoms
-            M2 = M1 + sum(setup.nao for setup in wfs.setups[a1:a2])
-            A_Mm = Matrix(M, M2 - M1, dtype=Z_MM.dtype, dist=dist)
-            A_Mm.data[:] = Z_MM.data[:, M1:M2]
-            Q_nm = Matrix(n, M2 - M1, dtype=Q_nM.dtype, dist=dist)
-            Q_nm.data[:] = Q_nM.data[:, M1:M2]
+        nao_a = np.array([setup.nao for setup in wfs.setups])
+        a_M = np.repeat(np.arange(len(nao_a)), nao_a)
+        tag_M = self.tags[a_M]
+
+        for tag, (homo, lumo) in self.shifts.items():
+            M_m = np.flatnonzero(tag_M == tag)
+            if len(M_m) == 0:
+                continue
+
+            A_Mm = Matrix(M, len(M_m), dtype=Z_MM.dtype, dist=dist)
+            A_Mm.data[:] = Z_MM.data[:, M_m]
+            Q_nm = Matrix(n, len(M_m), dtype=Q_nM.dtype, dist=dist)
+            Q_nm.data[:] = Q_nM.data[:, M_m]
 
             Q2_nm = Q_nm.copy()
             Q2_nm.complex_conjugate()
@@ -224,8 +232,5 @@ class MyMatCalc:
             R_mm.add_to_diagonal(lumo)
             B_mM = R_mm.multiply(A_Mm, opb='C')
             A_Mm.multiply(B_mM, beta=1.0, out=H_MM)
-
-            a1 = a2
-            M1 = M2
 
         return H_MM

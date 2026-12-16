@@ -6,8 +6,8 @@ Spin-orbit coupling
 
 The spin-orbit module calculates spin-orbit band structures non
 self-consistently. The input is a standard converged GPAW calculation and the
-module diagonalizes the spin-orbit Hamiltonian in a basis of scalar-
-relativistic Kohn-Sham eigenstates. Since the spin-obit coupling is largest
+module diagonalizes the spin-orbit Hamiltonian in a basis of scalar-relativistic
+Kohn-Sham eigenstates. Since the spin-obit coupling is largest
 close to the nuclei, we only consider contributions from inside the PAW
 augmentation spheres where the all-electron states can be expanded as
 
@@ -79,8 +79,8 @@ check this for the present case). The plot is shown below.
            :height: 500 px
 
 An important property of the spin-orbit interaction is the fact that it can
-lift degeneracies between states that are protected by symmetry when spin-
-orbit coupling is absent. This is well-known for the hydrogen atom where the
+lift degeneracies between states that are protected by symmetry when
+spin-orbit coupling is absent. This is well-known for the hydrogen atom where the
 spin-orbit interaction splits the six `p` states into two `j=1/2` states and
 four `j=3/2` states. In solid state spectra, this splitting often gives rise
 to avoided crossings at certain point in the Brillouin zone. For example, In

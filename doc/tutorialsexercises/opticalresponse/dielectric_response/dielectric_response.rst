@@ -69,8 +69,8 @@ to the formula
 
 The parameter `\Delta\omega_0` is the frequency spacing at `\omega=0` and
 `\omega_2` is the frequency where the spacing has increased to
-`2\Delta\omega_0`. In general a lower value of `\omega_2` gives a more non-
-linear grid and less frequency points.
+`2\Delta\omega_0`. In general a lower value of `\omega_2` gives a more
+non-linear grid and less frequency points.
 
 Below, the frequency grid is visualized for different values of
 `\omega_2`. You can find the script for reproducing this figure here:

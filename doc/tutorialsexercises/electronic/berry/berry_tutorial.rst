@@ -136,8 +136,8 @@ is seen to exactly reproduce the value of 0.45 `C/m^2` found above. Spin-orbit
 coupling may be switched on by setting scale=1 in the script.
 
 .. [#Zhang] Y. Zhang, J. Sun, J. P. Perdew, and X. Wu
-	    :doi:`10.1103/PhysRevB.96.035143`
+            :doi:`10.1103/PhysRevB.96.035143`
 .. [#King-Smith] R. D. King-Smith, D. Vanderbilt
-	    :doi:`10.1103/PhysRevB.47.1651`
+            :doi:`10.1103/PhysRevB.47.1651`
 .. [#Olsen] T. Olsen, E. Andersen, T. Okugawa, D. Torelli, T. Deilmann, K. S. Thygesen
-	    :doi:`10.1103/PhysRevMaterials.3.024005`
+            :doi:`10.1103/PhysRevMaterials.3.024005`

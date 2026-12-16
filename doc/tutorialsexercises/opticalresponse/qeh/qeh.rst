@@ -58,7 +58,7 @@ The gpw-file for WSe2 can be obtained in a similar way.
 The gpw-files stores all the necessary eigenvalues and eigenfunctions for the
 response calculation.
 
-Next, we need the `z`-dependence of the full response function 
+Next, we need the `z`-dependence of the full response function
 `\chi(q,\omega, G_z, G'_z)`. Essentially, a Dyson equation for the isolated layer
 is solved to obtain the full response function `\chi(q,\omega,G,G')`, and then the
 desired `G_z`-elements are chosen from its basis. This is all handled by the ChiHandler

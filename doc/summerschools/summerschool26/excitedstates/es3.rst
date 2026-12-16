@@ -32,9 +32,9 @@ These calculations are both time-wise and memory-wise heavier than what you prev
 :code:`mq submit -R 8:15h script.py`
 
 
-This will submit the script with the name "script.py" to 8 cores with a maximum time of 15 hours. To review how to submit jobs using MyQueue, see :ref:`gbar submitting`.  
+This will submit the script with the name "script.py" to 8 cores with a maximum time of 15 hours. To review how to submit jobs using MyQueue, see :ref:`gbar submitting`.
 
-Consider the following questions: 
+Consider the following questions:
 
 * What effect does increasing ``eta`` have on the spectrum?
 * Why must unoccupied bands be included?

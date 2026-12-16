@@ -26,9 +26,9 @@ alternatively one can also restrict the number of transitions by their energy:
 .. literalinclude:: Be_8bands_lrtddft_dE.py
 
 Note, that parallelization over spin does not work here. As a workaround,
-domain decomposition only (``parallel={'domain': world.size}``, 
-see :ref:`manual_parsize_domain`) 
-has to be used for spin polarized 
+domain decomposition only (``parallel={'domain': world.size}``,
+see :ref:`manual_parsize_domain`)
+has to be used for spin polarized
 calculations in parallel.
 
 Extracting the spectrum
@@ -71,7 +71,7 @@ Testing convergence
 You can test the convergence of the Kohn-Sham transition basis size by restricting
 the basis in the diagonalization step, e.g.::
 
-  from gpaw.lrtddft import LrTDDFT 
+  from gpaw.lrtddft import LrTDDFT
 
   lr = LrTDDFT.read('lr.dat.gz')
   lr.diagonalize(restrict={'energy_range':6.})
@@ -86,7 +86,7 @@ This can be automated by using the check_convergence function::
                     'linear_response',
                     'my plot title',
                      dE=.2,
-		     emax=6.)
+                     emax=6.)
 
 which will create a directory 'linear_response'. In this directory there will be a
 file 'conv.gpl' for gnuplot that compares the spectra varying the basis size.
@@ -94,7 +94,7 @@ file 'conv.gpl' for gnuplot that compares the spectra varying the basis size.
 Analysing the transitions
 =========================
 
-The single transitions (or a list of transitions) can be analyzed as follows 
+The single transitions (or a list of transitions) can be analyzed as follows
 (output printed)::
 
   from gpaw.lrtddft import LrTDDFT
@@ -134,13 +134,13 @@ keyword           type            default value        description
 ``calculator``    ``GPAW``                             Calculator object of ground state
                                                        calculation
 ``nspins``        ``int``         1                    number of excited state spins, i.e.
-                                                       singlet-triplet transitions are 
+                                                       singlet-triplet transitions are
                                                        calculated with ``nspins=2``. Effective
                                                        only if ground state is spin-compensated
-``xc``            ``string``      xc of calculator     Exchange-correlation for LrTDDFT, can 
+``xc``            ``string``      xc of calculator     Exchange-correlation for LrTDDFT, can
                                                        differ from ground state value. Use
                                                        "RPA" for the random phase approximation.
-``restrict``	  ``dict``        {}		           Restrictions collected as dict, see below
+``restrict``      ``dict``        {}                   Restrictions collected as dict, see below
 ================  ==============  ===================  ========================================
 
 The keyword ``restrict`` can also be used to restrict the already pre-calculated
