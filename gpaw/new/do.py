@@ -64,10 +64,8 @@ class DirectOptimizationLcao(Eigensolver):
                 'linesearch_algo': self.linesearch_algo,
                 'excited_state': self.excited_state}
 
-    def build_lcao(self, basis, relpos_ac,
-                   cell_cv, symmetries, hamiltonian,
-                   occ_calc,
-                   mixer):
+    def build_lcao(self, basis, atoms, symmetries, hamiltonian,
+                   occ_calc, mixer):
         return DirOptLCAO(
             basis,
             representation=self.representation,
