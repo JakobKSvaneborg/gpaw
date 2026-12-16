@@ -359,6 +359,10 @@ class DFTCalculation:
     def calculate_stress(self) -> None:
         """Calculate stress in eV / Angstrom^3."""
 
+        from gpaw.new.pw.scissors import ScissorsPWHamiltonian
+        if isinstance(self.scf_loop.hamiltonian, ScissorsPWHamiltonian):
+            raise NotImplementedError('PW scissors stress is unavailable')
+
         stresstimer = simpletimer()
 
         if 'stress' in self.results:

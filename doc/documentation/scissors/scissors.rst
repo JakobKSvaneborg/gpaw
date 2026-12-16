@@ -1,8 +1,8 @@
 .. _scissors operator:
 
-===============================
-Scissors operator for LCAO mode
-===============================
+==========================================
+Scissors operator for LCAO and PW modes
+==========================================
 
 .. warning:: **Work in progress**
 
@@ -48,6 +48,57 @@ the scissors operator is now given as:
     V^{i*}_{\nu'\alpha} S^{1/2*}_{\nu'\nu}.
 
 
+Plane waves with auxiliary atomic orbitals
+==========================================
+
+For a fixed geometry, use the same regions as in LCAO mode.  Each tuple
+gives the occupied and unoccupied shifts in eV and the number of
+consecutive atoms in the region.  For MoS2 as the first three atoms::
+
+    calc = GPAW(mode={'name': 'pw', 'ecut': 340}, basis='dzp',
+                eigensolver={'name': 'scissors',
+                             'shifts': [(-0.5, 0.5, 3)]},
+                kpts={'size': (6, 6, 1), 'gamma': True})
+
+Here ``basis`` defines the auxiliary orbitals and the PW cutoff controls
+the representation of the Kohn-Sham states.  Check convergence with
+respect to both.  States outside the auxiliary subspace receive no
+direct correction.  Even when one region covers all atoms, the correction
+only acts within that subspace.
+
+At each k-point let `\Phi` denote the auxiliary orbitals in plane waves
+and `S_{\rm PAW}` the PAW overlap operator.  Form
+
+.. math::
+
+    B = S_{\rm PAW}\Phi(\Phi^\dagger S_{\rm PAW}\Phi)^{-1/2}.
+
+The inverse square root is taken over all atoms, including any without
+shifts.  For each spin, let `B_i` be the columns for region `i`.  At the
+start of each SCF iteration compute `A_i=B_i^\dagger\Psi_{\rm occ}`.
+The PW Hamiltonian applies the following operator to every trial vector:
+
+.. math::
+
+    \Delta H = \sum_i B_i \left[
+        \Delta^i_{\rm unocc} I +
+        (\Delta^i_{\rm occ}-\Delta^i_{\rm unocc}) A_i A_i^\dagger
+        \right] B_i^\dagger .
+
+The inner PW eigensolver uses PPCG.  With ``fixed_density()`` the
+electrostatic and exchange-correlation potentials stay fixed while
+the occupied subspace is updated at the new k-points.  Set
+``convergence={'bands': ...}`` to include conduction bands of interest.
+
+Use this experimental feature for spectra of insulating systems.
+Both implementations round the sum of occupations per spin and k-point
+to select the lowest occupied states.  The PW implementation supports
+collinear semilocal calculations on CPU in double precision with
+``parallel={'band': 1}``.  The projector cache stores one PW array per
+auxiliary orbital and local k-point.  There is no consistent LAPS
+total-energy functional implemented here.  Avoid total-energy comparisons,
+forces, stress and full Hamiltonian diagonalization with this correction.
+
 .. _scissors band structure:
 
 WS2 layer on top of MoS2 layer
@@ -72,4 +123,11 @@ Band structures for:
 .. tip::
 
    You can plot the JSON band-structure files with the command:
-   ``ase band-strucuture <name>.json``.
+   ``ase band-structure <name>.json``.
+
+To run the same three cases in both modes and save the band energies
+and projection amplitudes, run the :download:`comparison script
+<compare_scissors.py>` alongside ``mos2ws2.py`` in a fresh directory::
+
+    python compare_scissors.py lcao
+    python compare_scissors.py 340

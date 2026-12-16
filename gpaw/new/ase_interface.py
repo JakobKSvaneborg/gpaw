@@ -613,6 +613,11 @@ class ASECalculator:
                           DeprecationWarning)
         dft = self.dft
 
+        from gpaw.new.pw.scissors import ScissorsPWHamiltonian
+        if isinstance(dft.scf_loop.hamiltonian, ScissorsPWHamiltonian):
+            raise NotImplementedError(
+                'Full diagonalization does not include PW scissors')
+
         if nbands is None:
             nbands = min(wfs.array_shape(global_shape=True)[0]
                          for wfs in dft.ibzwfs)
