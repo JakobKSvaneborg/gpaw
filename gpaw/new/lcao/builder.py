@@ -77,7 +77,7 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
     def create_hamiltonian_operator(self):
         return LCAOHamiltonian(self.basis)
 
-    def create_eigensolver(self, hamiltonian):
+    def create_eigensolver(self, hamiltonian, occ_calc, mixer):
         from gpaw.dft import DefaultEigensolver
         es = self.params.eigensolver
         if isinstance(es, DefaultEigensolver):
@@ -86,9 +86,15 @@ class LCAODFTComponentsBuilder(DFTComponentsBuilder):
             else:
                 name = 'lcao'
             es = es.from_param({'name': name, **es.params})
-        return es.build_lcao(self.basis,
-                             self.atoms,
-                             self.ibz.symmetries)
+        eigensolver = es.build_lcao(self.basis,
+                                    self.atoms,
+                                    self.ibz.symmetries,
+                                    hamiltonian,
+                                    occ_calc,
+                                    mixer)
+        if getattr(eigensolver, 'name', None) == 'etdm-lcao':
+            eigensolver.log = self.log
+        return eigensolver
 
     def read_ibz_wave_functions(self, reader):
         c = 1

@@ -18,7 +18,7 @@ def test_mom_lcaosic(in_tmp_dir, gpw_files):
     # and should be revisited. For now, I have just loosened the
     # tolerances.
 
-    calc = GPAW(gpw_files['h2o_mom_lcaosic'])
+    calc = GPAW(gpw_files['h2o_mom_lcaosic'], legacy_gpaw=True)
     H2O = calc.atoms
     H2O.calc = calc
     e = H2O.get_potential_energy()

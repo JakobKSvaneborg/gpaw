@@ -115,6 +115,7 @@ def write_gpw(filename: str | Path,
                    for key, value in dft.results.items()}
         writer.child('results').write(**results)
 
+        dft._update_occupation_parameters()
         p = dft.params.todict()
         p.pop('parallel', None)
         # ULM does not know about numpy dtypes:

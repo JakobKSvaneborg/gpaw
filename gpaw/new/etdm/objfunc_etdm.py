@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 
 from gpaw.new.etdm.skewherm_matrix import SkewHermitian
+from gpaw.new.etdm.etdm import KArray
 from gpaw.new.etdm.tools import get_n_occ
 
 
@@ -32,8 +33,8 @@ class ObjectiveFunctionETDM(ABC):
         Number of k-points or independent systems.
     """
 
-    def __init__(self, ndim: int, f_n: np.ndarray, dtype: type,
-                 representation='full'):
+    def __init__(self, ndim: int, occ_un: list[np.ndarray], dtype: type,
+                 representation='full', matrix_exp='egdecomp', comm=None):
         """
         Initialize the objective function with default skew-Hermitian matrices.
 
@@ -41,24 +42,25 @@ class ObjectiveFunctionETDM(ABC):
         ----------
         ndim : int
             Dimension of each skew-Hermitian matrix.
-        f_n: np.ndarray
-            array containing the occupation numbers for each spin and kpt,
-                            f_n = [spin, kpt, occ]
-            From: ibzwfs.get_all_occs
+        occ_un : list of ndarray
+            Occupations in local k-point and spin
         dtype : type
             Data type, either float or complex
-        nkps : int
-            Number of k-points
         representation : str
             Skew-Hermitian parameterization. Can be either "full" (default),
             "u-invar", or "sparse".
+        comm : MPI communicator or None
+            Communicator over which the matrix exponentials are shared:
+            they are computed on its rank 0 and broadcast.
         """
 
-        # Create a list of `nkps * nspins` SkewHermitian objects,
-        # each initialized with `ndim`, `dtype`, `f_n`, `representation`.
-        # These hold the independent parameters that will be optimized.
-        self._a_vec_u = self._create_skew_hermitian_objects(
-            ndim, f_n, dtype, representation)
+        # Create one SkewHermitian object for each local k-point/spin pair
+        # Use its occupation numbers to count the occupied bands
+        # These objects hold the independent parameters to be optimized
+        self._a_vec_u = [
+            SkewHermitian(ndim, get_n_occ(occ_n), dtype, representation,
+                          matrix_exp=matrix_exp, comm=comm)
+            for occ_n in occ_un]
 
         # Initialize cached values for energy and gradient as None.
         # These will be computed lazily when requested.
@@ -69,18 +71,9 @@ class ObjectiveFunctionETDM(ABC):
         self._ndim = ndim
         self._dtype = dtype
 
-    def _create_skew_hermitian_objects(self, ndim: int, f_n: np.ndarray,
-                                       dtype: type, representation: str):
-        nspins, nkpts = f_n.shape[:2]
-
-        return [
-            SkewHermitian(
-                ndim,
-                get_n_occ(f_n[spin, kpt, :]),
-                dtype,
-                representation)
-            for kpt in range(nkpts)
-            for spin in range(nspins)]
+    @property
+    def kpt_comm(self):
+        return self.ibzwfs.kpt_comm
 
     @property
     def a_vec_u(self):
@@ -140,46 +133,39 @@ class ObjectiveFunctionETDM(ABC):
 
         Returns
         -------
-        ndarray
+        KArray
         """
         if self._gradient is None:
             self._energy, self._gradient = self._calc_energy_and_gradient()
         return self._gradient
 
-    def _calc_energy_and_gradient(self, a_u: np.ndarray = None):
+    def _calc_energy_and_gradient(self):
         """
         Calculate the objective function value (energy) and its gradient
-        with respect to the skew-Hermitian parameters.
-
-        Parameters
-        ----------
-        a_u : ndarray or list, optional
-            If provided, updates `_a_vec_u` with this new set of parameters
-            before calculating energy and gradient.
+        with respect to the skew-Hermitian parameters in `a_vec_u`.
 
         Returns
         -------
         energy : float
             Value of the objective function.
-        gradient : ndarray
-            Gradient with respect to each independent parameter in `_a_vec_u`.
+        gradient : KArray
+            Gradient with respect to each independent parameter in `a_vec_u`.
         """
-        # If a new parameter vector is given,
-        # update the internal SkewHermitian objects
-        if a_u is not None:
-            self.a_vec_u = a_u
-
         # Compute energy and Hamiltonian matrix elements
         energy, h_unn = self._calc_obf_value_and_matrix_elements()
+        gradient = KArray(self._gradient_from_matrix_elements(h_unn),
+                          comm=self.kpt_comm)
+        return energy, gradient
 
-        # Compute gradient for each SkewHermitian matrix
+    def _gradient_from_matrix_elements(self, h_unn):
+        """
+        Gradient for each SkewHermitian matrix from the matrix elements.
+        Subclasses can override this, e.g. to use an approximate gradient.
+        """
         # h_unn - h_unn.T.conj() ensures a skew-Hermitian
         # matrix for derivative
-        gradient = np.array(
-            [a.calc_gradient(h_nn - h_nn.T.conj())
-             for (a, h_nn) in zip(self.a_vec_u, h_unn)])
-
-        return energy, gradient
+        return [a.calc_gradient(h_nn - h_nn.T.conj())
+                for (a, h_nn) in zip(self.a_vec_u, h_unn)]
 
     @abstractmethod
     def _calc_obf_value_and_matrix_elements(self):

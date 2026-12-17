@@ -528,7 +528,9 @@ class ASECalculator:
     @property
     def wfs(self):
         wfs, dft = self._wfs_dft
-        if dft is not self._dft:
+        if (dft is not self._dft or
+                wfs.occ_calc is not self.dft.scf_loop.occ_calc or
+                wfs.occupations is not self.dft.scf_loop.occ_calc.occ):
             from gpaw.new.backwards_compatibility import FakeWFS
             wfs = FakeWFS(self.dft.ibzwfs,
                           self.dft.density,
@@ -764,9 +766,8 @@ class ASECalculator:
         pass
 
     def set(self, eigensolver):
-        assert eigensolver.pop('name') == 'etdm-fdpw'
-        self.dft.scf_loop.eigensolver = self.dft.scf_loop.eigensolver.new(
-            **eigensolver)
+        assert eigensolver['name'] in ['etdm-fdpw', 'etdm-lcao']
+        self.dft.change(eigensolver=eigensolver)
 
     def todict(self):
         return self.params.todict()

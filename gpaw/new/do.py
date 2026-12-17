@@ -1,5 +1,6 @@
 from gpaw.dft import Eigensolver, LegacyGPAWError
 from gpaw.new.pwfd.diropt import DirOptPWFD
+from gpaw.new.lcao.dir_opt import DirOptLCAO
 
 
 class DirectOptimization(Eigensolver):
@@ -32,3 +33,46 @@ class DirectOptimization(Eigensolver):
             domain_band_comm=domain_band_comm,
             nbands=nbands,
             scalapack_params=scalapack_parameters)
+
+
+class DirectOptimizationLcao(Eigensolver):
+    name = 'etdm-lcao'
+
+    def __init__(self,
+                 representation='sparse',
+                 matrix_exp='pade-approx',
+                 searchdir_algo=None,
+                 update_ref_orbs_counter=20,
+                 linesearch_algo={'name': 'max-step',
+                                  'max_step': 0.25},
+                 excited_state=False
+                 ):
+
+        self.representation = representation
+        self.matrix_exp = matrix_exp
+        self.update_ref_orbs_counter = update_ref_orbs_counter
+        self.searchdir_algo = searchdir_algo
+        self.linesearch_algo = linesearch_algo
+        self.excited_state = excited_state
+
+    def todict(self):
+        return {'representation': self.representation,
+                'matrix_exp': self.matrix_exp,
+                'update_ref_orbs_counter':
+                    self.update_ref_orbs_counter,
+                'searchdir_algo': self.searchdir_algo,
+                'linesearch_algo': self.linesearch_algo,
+                'excited_state': self.excited_state}
+
+    def build_lcao(self, basis, atoms, symmetries, hamiltonian,
+                   occ_calc, mixer):
+        return DirOptLCAO(
+            basis,
+            representation=self.representation,
+            matrix_exp=self.matrix_exp,
+            searchdir_algo=self.searchdir_algo,
+            update_ref_orbs_counter=self.update_ref_orbs_counter,
+            occ_calc=occ_calc,
+            mixer=mixer,
+            linesearch_algo=self.linesearch_algo,
+            excited_state=self.excited_state)

@@ -94,11 +94,19 @@ class SCFLoop:
             eig_error, wfs_error, energies = self.eigensolver.iterate(
                 ibzwfs, density, potential,
                 self.hamiltonian, pot_calc, energies)
+            if self.eigensolver.updates_density_and_potential:
+                # Directopt needs to update the density and potential
+                # at the current step
+                dens_error = self.eigensolver.dens_error
+                density = self.eigensolver.density
+                potential = self.eigensolver.potential
             nelectrons = density.nvalence - density.charge + pot_calc.charge
-            e_band, e_entropy, e_extrapolation = ibzwfs.calculate_occs(
-                self.occ_calc,
-                nelectrons,
-                fix_fermi_level=self.fix_fermi_level)
+            e_band, e_entropy, e_extrapolation = \
+                self.eigensolver.calculate_occs(
+                    ibzwfs,
+                    self.occ_calc,
+                    nelectrons,
+                    fix_fermi_level=self.fix_fermi_level)
 
             if hasattr(self.hamiltonian, 'hybrid_energy_contributions'):
                 ecc, evc, evv, dekin = (
@@ -143,7 +151,8 @@ class SCFLoop:
                     raise KohnShamConvergenceError
                 raise TooFewBandsError
 
-            if self.update_density_and_potential:
+            if (self.update_density_and_potential and
+                    not self.eigensolver.updates_density_and_potential):
                 density.update(ibzwfs, ked=pot_calc.xc.type == 'MGGA')
                 dens_error = self.mixer.mix(density)
                 potential, energies, _ = pot_calc.calculate(

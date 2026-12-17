@@ -22,7 +22,7 @@ class PWFDDFTComponentsBuilder(DFTComponentsBuilder):
         self.qspiral_v = (None if qspiral is None else
                           qspiral @ self.grid.icell * (2 * pi))
 
-    def create_eigensolver(self, hamiltonian):
+    def create_eigensolver(self, hamiltonian, occ_calc, mixer):
         from gpaw.dft import DefaultEigensolver
         es = self.params.eigensolver
         if isinstance(es, DefaultEigensolver):

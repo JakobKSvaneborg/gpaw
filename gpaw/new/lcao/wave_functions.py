@@ -14,6 +14,7 @@ from gpaw.setup import Setups
 from gpaw.typing import Array2D
 from gpaw.utilities.blas import mmm
 from gpaw.utilities import compiled_with_sl
+from gpaw.new.etdm.tools import gramschmidt_lcao, loewdin_lcao
 
 
 class LCAOWaveFunctions(WaveFunctions, XP):
@@ -399,3 +400,18 @@ class LCAOWaveFunctions(WaveFunctions, XP):
         self.basis.lcao_to_grid(self.C_nM.to_xp(np).data[n1:n2],
                                 psit_nR.data[:mynbands], self.q)
         return psit_nR.to_xp(self.xp)
+
+    def orthonormalize(self, work_array_nX=None, type='gramschmidt'):
+        """ Orthonormalize """
+        assert type == 'gramschmidt' or type == 'loewdin'
+        self.orthonormalized = False
+        if type == 'loewdin':
+            self.C_nM.data[:] = loewdin_lcao(self.C_nM.data,
+                                             self.S_MM.data.conj())
+            self.orthonormalized = True
+        elif type == 'gramschmidt':
+            self.C_nM.data[:] = gramschmidt_lcao(self.C_nM.data,
+                                                 self.S_MM.data.conj())
+            self.orthonormalized = True
+
+        self._P_ani = None

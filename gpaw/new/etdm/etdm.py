@@ -1,7 +1,7 @@
 import numpy as np
 from ase.parallel import parprint as print
 
-from gpaw.new.etdm.searchdir import LBFGS
+from gpaw.new.etdm.searchdir import LBFGS, LSR1
 
 
 class ETDM:
@@ -18,11 +18,13 @@ class ETDM:
     def __init__(
         self,
         objfunc,
-        a_u_init: np.ndarray,
+        a_u_init: 'KArray | list[np.ndarray] | np.ndarray',
         maxiter=100,
         tolerance=5.0e-4,
-        update_ref=False
-    ):
+        update_ref=False,
+        searchdir_algo='l-bfgs',
+        linesearch_algo={'name': 'max-step',
+                                 'max_step': 0.25}):
         """
         Initialize the ETDM optimizer.
 
@@ -31,8 +33,9 @@ class ETDM:
         objfunc : ObjectiveFunctionETDM
             The objective function to optimize. Must provide `.energy`
             and `.gradient` and accept updates via `a_vec_u`.
-        a_u_init : ndarray
-            Initial parameter vector for the optimization.
+        a_u_init : KArray, list or ndarray
+            Initial parameter vector for the optimization
+            (one vector for each k-point, stored as a KArray).
         maxiter : int
             Maximum number of optimization iterations.
         tolerance : float
@@ -41,24 +44,62 @@ class ETDM:
             Determines how the iterative update is applied:
                 - True:    C_{j+1} = C_j exp(A_j)
                 - False:   C_{j+1} = C_0 exp(sum_{0}^{j} A_j)
+        searchdir_algo: str or dict
+                Search direction algorithm. Can be one of the algorithms
+                available in searchdir.py:
+                'l-bfgs': Limited-memory BFGS
+                'l-bfgs-p': Limited-memory BFGS with preconditioner presented
+                    in :doi:`10.1016/j.cpc.2021.108047`
+                'LSR1': limited-memory SR1 algorithm presented in
+                    :doi:`10.1021/acs.jctc.0c00597`
+                Defaults to 'l-bfgs'. Can be a dictiornary if one specifies
+                the memory
+        linesearch_algo: dict
+                Line search algorithm, only max step is implemented.
+                'max-step': The quasi-Newton step is scaled if it exceeds a
+                    maximum step length.
+                    The default maximum step length is 0.25, and can be changed
+                    by supplying a dictionary:
+                    {'name': 'max-step', 'max_step': max_step}, where max_step
+                    should be a float
+                Defaults to {'name': 'max-step', 'max_step': 0.25}.
         """
 
         self.objfunc = objfunc
+        self.max_step_length = linesearch_algo['max_step']
 
         # Initialize LBFGS search direction algorithm
         # `searchdir_algo` keeps track of the search direction `p_u`
         # and performs the quasi-Newton update.
-        self.searchdir_algo = LBFGS()
-        # array_shape=a_u_init.shape,
-        # dtype=objfunc._dtype,
-        # kpt_comm=objfunc.kpt_comm)
+
+        def searchdir_algo_type(searchdir):
+            kwargs = {}
+            if isinstance(searchdir, dict):
+                name = searchdir['name']
+                if 'memory' in searchdir:
+                    kwargs['memory'] = searchdir['memory']
+            else:
+                name = searchdir
+            if name == 'l-bfgs-p':
+                return LBFGS(p_key=True, **kwargs)
+            elif name == 'l-bfgs':
+                return LBFGS(p_key=False, **kwargs)
+            elif name == 'LSR1' or name == 'LSR1P':
+                return LSR1(**kwargs)
+            raise ValueError(f'Unknown searchdir_algo: {name}')
+
+        self.searchdir_algo = searchdir_algo_type(searchdir_algo)
 
         self.iter = 0                   # Iteration counter
         self._tolerance = tolerance     # Convergence threshold
         self._max_iter = maxiter        # Maximum iterations allowed
         self._update_ref = update_ref   # Flag for update type
 
-        self._a_u = a_u_init            # Current parameters
+        # Current parameters, stored as a KArray
+        if not isinstance(a_u_init, KArray):
+            a_u_init = KArray([np.array(a) for a in a_u_init],
+                              comm=objfunc.kpt_comm)
+        self._a_u = a_u_init
         self._energy = None             # Cached energy
         self._gradient = None           # Cached gradient
         self._error = None              # Cached max gradient norm
@@ -72,17 +113,8 @@ class ETDM:
         the gradient norm is below tolerance or maximum iterations are reached.
         """
         while (not self.is_converged) and self.iter < self._max_iter:
-            a_u = KArray(self.a_u, comm=self.objfunc.kpt_comm)
-            # With a moving reference, a_u holds the previous accepted,
-            # scaled rotation increment
-            # Update the search direction using LBFGS
-            self.searchdir_algo.update(
-                a_u,
-                KArray(self.gradient, comm=self.objfunc.kpt_comm),
-                displacement=a_u if self._update_ref else None)
-
-            # Move parameters along the search direction
-            self.move()
+            # Update the search direction and move the parameters
+            self.one_iteration()
 
             # Increment iteration counter
             self.iter += 1
@@ -105,11 +137,12 @@ class ETDM:
         # strength = self.objfunc.kpt_comm.sum(strength.real) ** 0.5
         strength = (p_u @ p_u)**0.5
 
-        p_u = np.array(p_u.a_ux)
+        self.searchdir_algo.search_dir.a_ux = p_u.a_ux
 
         # Scale step to prevent too large updates
-        alpha = np.minimum(0.25 / strength, 1.0)
-        p_u[:] = alpha * p_u  # Scale the search direction
+        if strength > self.max_step_length:
+            # Scale the search direction
+            p_u *= self.max_step_length / strength
 
         # Update the parameters
         if self._update_ref:
@@ -118,6 +151,19 @@ class ETDM:
         else:
             # Accumulated update: C_{j+1} = C_0 exp(sum_0^j A_j)
             self.a_u += p_u
+
+    def one_iteration(self, precond=None):
+        """
+        Just one iteration of optimization using the search algorithm
+        """
+        # With a moving reference, a_u holds the previous accepted,
+        # scaled rotation increment
+        self.searchdir_algo.update(
+            self.a_u, self.gradient, precond=precond,
+            displacement=self.a_u if self._update_ref else None)
+
+        # Move parameters along the search direction
+        self.move()
 
     @property
     def a_u(self):
@@ -166,7 +212,7 @@ class ETDM:
 
         Returns
         -------
-        ndarray
+        KArray
         """
         if self._gradient is None:
             self._energy, self._gradient = self._calc_energy_and_gradient()
@@ -182,7 +228,9 @@ class ETDM:
         float
         """
         if self._error is None:
-            self._error = np.max(np.abs(self.gradient))
+            error = max((np.max(np.abs(g_x), initial=0.0)
+                         for g_x in self.gradient.a_ux), default=0.0)
+            self._error = self.objfunc.kpt_comm.max_scalar(float(error))
         return self._error
 
     @property
@@ -213,7 +261,7 @@ class ETDM:
         energy : float
         gradient : ndarray
         """
-        self.objfunc.a_vec_u = self.a_u
+        self.objfunc.a_vec_u = self.a_u.a_ux
         return self.objfunc.energy, self.objfunc.gradient
 
 
@@ -242,6 +290,12 @@ class KArray:
         for a_x, b_x in zip(self.a_ux, other.a_ux):
             a_x += b_x
         return self
+
+    def __add__(self, other):
+        a_ux = self.copy()
+        for a_x, b_x in zip(a_ux.a_ux, other.a_ux):
+            a_x += b_x
+        return a_ux
 
     def __sub__(self, other):
         a_ux = self.copy()

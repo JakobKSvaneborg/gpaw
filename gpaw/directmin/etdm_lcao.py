@@ -571,6 +571,10 @@ class LCAOETDM:
                         or not self.ind_oo_up[k][1].size:
                     self.n_dim_oo[k] = 0  # Skip PZ localization if requested
 
+            if self.ind_all_up[k][0].size == 0:
+                self.ind_all_up[k] = (np.array([], dtype=np.intp),
+                                      np.array([], dtype=np.intp))
+
         self.ind_up = deepcopy(self.ind_all_up)
         self.a_vec_u = deepcopy(self.a_vec_all_u)
         self.g_vec_u = deepcopy(self.g_vec_all_u)

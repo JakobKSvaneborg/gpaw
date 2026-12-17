@@ -204,7 +204,7 @@ class FD(Mode):
 class Eigensolver(Parameter):
     @classmethod
     def from_param(cls, eigensolver):
-        from gpaw.new.do import DirectOptimization
+        from gpaw.new.do import DirectOptimization, DirectOptimizationLcao
         from gpaw.new.eigensolver import Eigensolver as NewEigensolver
         from gpaw.old.eigensolvers.eigensolver import Eigensolver as OES
 
@@ -212,6 +212,8 @@ class Eigensolver(Parameter):
             'davidson': Davidson,
             'rmm-diis': RMMDIIS,
             'etdm-fdpw': DirectOptimization,
+            'etdm-lcao': DirectOptimizationLcao,
+            'etdm': DirectOptimizationLcao,
             'ppcg': PPCG,
             'lcao': LCAOEigensolver,
             'hybrid-lcao': HybridLCAOEigensolver,
@@ -391,7 +393,8 @@ class RMMDIIS(PWFDEigensolverParameter):
 class LCAOEigensolver(Eigensolver):
     name = 'lcao'
 
-    def build_lcao(self, basis, atoms, symmetries):
+    def build_lcao(self, basis, atoms, symmetries, hamiltonian,
+                   occ_calc, mixer):
         from gpaw.new.lcao.eigensolver import LCAOEigensolver as LCAOES
         return LCAOES(basis)
 
@@ -400,7 +403,8 @@ class LCAOEigensolver(Eigensolver):
 
 
 class HybridLCAOEigensolver(LCAOEigensolver):
-    def build_lcao(self, basis, atoms, symmetries):
+    def build_lcao(self, basis, atoms, symmetries, hamiltonian,
+                   occ_calc, mixer):
         from gpaw.new.lcao.hybrids import HybridLCAOEigensolver as HLCAOES
         return HLCAOES(basis)
 
@@ -414,7 +418,8 @@ class Scissors(LCAOEigensolver):
     def todict(self):
         return {'shifts': self.shifts}
 
-    def build_lcao(self, basis, atoms, symmetries):
+    def build_lcao(self, basis, atoms, symmetries, hamiltonian,
+                   occ_calc, mixer):
         from gpaw.lcao.scissors import ScissorsLCAOEigensolver
         return ScissorsLCAOEigensolver(basis,
                                        self.shifts,

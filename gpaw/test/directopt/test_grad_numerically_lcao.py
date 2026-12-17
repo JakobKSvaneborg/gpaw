@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from gpaw import GPAW
-from gpaw.directmin.derivatives import Derivatives
+from gpaw.new.lcao.derivatives import Derivative
 
 
 @pytest.mark.do
@@ -48,27 +48,28 @@ def test_gradient_numerically_lcao(in_tmp_dir, gpw_files):
                 atoms.get_potential_energy()
         else:
             atoms.get_potential_energy()
-        ham = calc.hamiltonian
-        wfs = calc.wfs
-        dens = calc.density
+
+        eigensolver = calc._dft.scf_loop.eigensolver
 
         # Do we get consistent results regardless of randomization?
-        rngs = [False,
-                np.random.default_rng(123456)]
-        num_ders = [Derivatives(wfs.eigensolver,
-                                wfs,
-                                random_amat=rng,
-                                update_c_ref=True)
-                    for rng in rngs]
+        seeds = [42, 56, 77]
+
+        num_ders = [Derivative(eigensolver,
+                               random_amat=True,
+                               seed=seed,
+                               update_c_ref=True) for seed in seeds]
+
+        numerical_results = [
+            der.get_numerical_derivatives(
+                eigensolver, what2calc='gradient')[0]
+            for der in num_ders]
 
         analytical_results = [
             der.get_analytical_derivatives(
-                wfs.eigensolver, ham, wfs, dens)[0]
+                eigensolver, what2calc='gradient')
             for der in num_ders]
-        numerical_results = [
-            der.get_numerical_derivatives(
-                wfs.eigensolver, ham, wfs, dens)[0]
-            for der in num_ders]
-        for x, *ys in zip(*analytical_results, *numerical_results):
-            assert np.array(ys).real == pytest.approx(x.real, abs=1.0e-2)
-            assert np.array(ys).imag == pytest.approx(x.imag, abs=1.0e-2)
+
+        for x, ys in zip(analytical_results, numerical_results):
+            for xx in x.a_ux:
+                assert np.array(ys).real == pytest.approx(xx.real, abs=1.0e-2)
+                assert np.array(ys).imag == pytest.approx(xx.imag, abs=1.0e-2)
