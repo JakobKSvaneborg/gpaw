@@ -20,12 +20,13 @@ def test_lcaosic_innerloop(in_tmp_dir, gpw_files):
     in gpwfile.py). This test loads the pre-converged .gpw files and
     checks that both paths converge to the same energy.
     """
-    calc_no_inner = gpw_files.h2o_lcaosic()
+    calc_no_inner = GPAW(gpw_files['h2o_lcaosic'], legacy_gpaw=True)
     atoms_no_inner = calc_no_inner.atoms
     atoms_no_inner.calc = calc_no_inner
     e_no_inner = atoms_no_inner.get_potential_energy()
 
-    calc_inner = gpw_files.h2o_lcaosic_innerloop()
+    calc_inner = GPAW(gpw_files['h2o_lcaosic_innerloop'],
+                      legacy_gpaw=True)
     atoms_inner = calc_inner.atoms
     atoms_inner.calc = calc_inner
     e_inner = atoms_inner.get_potential_energy()
@@ -43,7 +44,7 @@ def test_lcaosic(in_tmp_dir, gpw_files):
     """
 
     # Water molecule:
-    calc = gpw_files.h2o_lcaosic()
+    calc = GPAW(gpw_files['h2o_lcaosic'], legacy_gpaw=True)
     H2O = calc.atoms
     H2O.calc = calc
     e = H2O.get_potential_energy()
@@ -66,7 +67,7 @@ def test_lcaosic(in_tmp_dir, gpw_files):
 
     calc.write('h2o.gpw', mode='all')
     from gpaw import restart
-    H2O, calc = restart('h2o.gpw', txt='-')
+    H2O, calc = restart('h2o.gpw', txt='-', legacy_gpaw=True)
     H2O.positions += 1.0e-6
     f3 = H2O.get_forces()
     niter = calc.get_number_of_iterations()

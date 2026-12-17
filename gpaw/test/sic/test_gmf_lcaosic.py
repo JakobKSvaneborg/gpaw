@@ -20,7 +20,7 @@ def test_gmf_lcaosic(in_tmp_dir, gpw_files):
     :param in_tmp_dir:
     :return:
     """
-    calc = GPAW(gpw_files['h2o_gmf_lcaosic'])
+    calc = GPAW(gpw_files['h2o_gmf_lcaosic'], legacy_gpaw=True)
     H2O = calc.atoms
     H2O.calc = calc
     e = H2O.get_potential_energy()
