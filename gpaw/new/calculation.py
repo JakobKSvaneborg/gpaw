@@ -652,7 +652,8 @@ class DFT:
         builder = params.dft_component_builder(atoms, log=log,
                                                comm=self.comm)
 
-        if builder.mode == 'lcao':
+        from gpaw.new.lcao.builder import LCAODFTComponentsBuilder
+        if isinstance(builder, LCAODFTComponentsBuilder):
             # Share the wave functions' basis so that moving the atoms
             # updates the Hamiltonian too
             builder.basis = next(iter(self.ibzwfs)).basis
