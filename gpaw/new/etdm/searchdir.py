@@ -5,7 +5,7 @@ class LBFGS:
     def __init__(self,
                  p_key=False,
                  *,
-                 memory=3):  # set to 5 for FD
+                 memory=5):
         """
         L-BFGS optimizer initialization.
 
