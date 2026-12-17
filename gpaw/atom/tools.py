@@ -1,6 +1,7 @@
 """Tools for testing PAW-potentials."""
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -24,6 +25,10 @@ def ecuts(symbol: str = None,
     symbol = symbol or Path.cwd().name.split('.')[0]
     energies = list(range(250, 1300, 50))
     results = []
+    params: dict[str, Any] = dict(
+        xc='PBE',
+        kpts=MonkhorstPack(density=3.0),
+        experimental={'backwards_compatible': _bc})
     for name in ['FCC', 'Diamond']:
         atoms = reference_structure(symbol, name)
         dft = None
@@ -31,15 +36,14 @@ def ecuts(symbol: str = None,
             if dft is None:
                 dft = DFT(
                     atoms,
-                    xc='PBE',
                     mode=PW(ecut),
                     txt=f'ecuts-{name}.txt',
-                    kpts=MonkhorstPack(density=3.0),
-                    experimental={'backwards_compatible': _bc})
-                dft.converge()
+                    **params)
             else:
-                params = Parameters(**dict(dft.params.todict(), mode=PW(ecut)))
-                dft = dft.new(atoms, params, log=dft.log)
+                dft = dft.new(
+                    atoms,
+                    Parameters(**params, mode=PW(ecut)),
+                    log=dft.log)
                 dft.converge()
             e = dft.calculate_energy() / len(atoms)
             results.append(e)
