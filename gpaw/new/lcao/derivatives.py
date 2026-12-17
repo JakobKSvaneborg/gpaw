@@ -56,11 +56,9 @@ class Derivative:
             objfunc = egsolver.objfunc
             use_egdecomp = objfunc.use_egdecomp
             objfunc.use_egdecomp = True
-            try:
-                analytical_der = calc_energy_and_gradient(
-                    objfunc, self.a_vec, self.c_ref)[1]
-            finally:
-                objfunc.use_egdecomp = use_egdecomp
+            analytical_der = calc_energy_and_gradient(
+                objfunc, self.a_vec, self.c_ref)[1]
+            objfunc.use_egdecomp = use_egdecomp
         else:
             # Calculate analytical approximation to hessian
             ibzwfs = egsolver.objfunc.ibzwfs
@@ -111,19 +109,17 @@ class Derivative:
                     displaced = data.copy()
                     # The Hessian requires the exact orbital gradient
                     objfunc.use_egdecomp = use_egdecomp or is_hessian
-                    try:
-                        displaced[i] = value + step * self.eps
-                        a.data = displaced
-                        fplus = calc_energy_and_gradient(
-                            objfunc, a_vec, self.c_ref)[f]
+                    displaced[i] = value + step * self.eps
+                    a.data = displaced
+                    fplus = calc_energy_and_gradient(
+                        objfunc, a_vec, self.c_ref)[f]
 
-                        displaced[i] = value - step * self.eps
-                        a.data = displaced
-                        fminus = calc_energy_and_gradient(
-                            objfunc, a_vec, self.c_ref)[f]
-                    finally:
-                        a.data = data
-                        objfunc.use_egdecomp = use_egdecomp
+                    displaced[i] = value - step * self.eps
+                    a.data = displaced
+                    fminus = calc_energy_and_gradient(
+                        objfunc, a_vec, self.c_ref)[f]
+                    a.data = data
+                    objfunc.use_egdecomp = use_egdecomp
 
                     derf = apply_central_finite_difference_approx(
                         fplus, fminus, self.eps, what2calc)
@@ -145,10 +141,9 @@ def calc_energy_and_gradient(objfunc, a_vec, c_ref):
     """
     a_vec_u, ref_orbitals = objfunc._a_vec_u, objfunc.ref_orbitals
     objfunc._a_vec_u, objfunc.ref_orbitals = a_vec, c_ref
-    try:
-        return objfunc._calc_energy_and_gradient()
-    finally:
-        objfunc._a_vec_u, objfunc.ref_orbitals = a_vec_u, ref_orbitals
+    result = objfunc._calc_energy_and_gradient()
+    objfunc._a_vec_u, objfunc.ref_orbitals = a_vec_u, ref_orbitals
+    return result
 
 
 def apply_central_finite_difference_approx(fplus, fminus, eps, what2calc):
