@@ -28,7 +28,6 @@ def test_directmin_lcao(in_tmp_dir, gpw_files):
 
     linesearch_algo = {'name': 'max-step', 'max_step': 0.2}
     calc = gpw_files.h2o_do_lcao(
-        legacy_gpaw=False,
         convergence={'density': 1.0e-4},
         eigensolver={'name': 'etdm-lcao', 'linesearch_algo': linesearch_algo})
     H2O = calc.atoms

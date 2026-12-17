@@ -8,7 +8,7 @@ from gpaw.new.etdm.tools import excite
 @pytest.mark.mom
 @pytest.mark.do
 def test_mom_directopt_lcao_spinpaired(in_tmp_dir, gpw_files):
-    calc = gpw_files.c2h4_do_lcao(legacy_gpaw=False)
+    calc = gpw_files.c2h4_do_lcao()
     atoms = calc.atoms
     atoms.calc = calc
     ground_energy = atoms.get_potential_energy()

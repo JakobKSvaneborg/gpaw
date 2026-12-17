@@ -9,7 +9,7 @@ from gpaw.new.lcao.dir_opt import DirOptLCAO
 @pytest.mark.mom
 @pytest.mark.do
 def test_mom_directopt_lcao(in_tmp_dir, gpw_files, monkeypatch):
-    calc = gpw_files.h2o_mom_do_lcao(legacy_gpaw=False)
+    calc = gpw_files.h2o_mom_do_lcao()
     H2O = calc.atoms
     H2O.calc = calc
 

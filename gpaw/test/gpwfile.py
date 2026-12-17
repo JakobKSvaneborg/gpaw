@@ -394,11 +394,10 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def h2o_do_lcao(self, legacy_gpaw=True, convergence=None,
-                    eigensolver=None):
+    def h2o_do_lcao(self, convergence=None, eigensolver=None):
         atm = self.h2o_maker(vacuum=5.0)
         atm.calc = self.GPAW(
-            legacy_gpaw=legacy_gpaw,
+            legacy_gpaw=False,
             mode=LCAO(),
             basis='dzp',
             occupations={'name': 'fixed-uniform'},
@@ -662,7 +661,7 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def co_mom_do_lcao_forces(self, legacy_gpaw=True):
+    def co_mom_do_lcao_forces(self):
         L = 4.0
         d = 1.13
         atoms = Atoms(
@@ -672,7 +671,7 @@ class GPWFiles(CachedFilesHandler):
         atoms.set_cell([L, L, L])
         atoms.set_pbc(True)
         calc = self.GPAW(
-            legacy_gpaw=legacy_gpaw,
+            legacy_gpaw=False,
             mode='lcao',
             basis='dzp',
             h=0.22,
@@ -691,10 +690,10 @@ class GPWFiles(CachedFilesHandler):
         return atoms.calc
 
     @gpwfile
-    def h2o_mom_do_lcao(self, legacy_gpaw=True):
+    def h2o_mom_do_lcao(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
-            legacy_gpaw=legacy_gpaw,
+            legacy_gpaw=False,
             mode=LCAO(),
             basis='dzp',
             h=0.22,
@@ -739,7 +738,7 @@ class GPWFiles(CachedFilesHandler):
         return atm.calc
 
     @gpwfile
-    def c2h4_do_lcao(self, legacy_gpaw=True):
+    def c2h4_do_lcao(self):
         atoms = Atoms(
             'C2H4',
             [[6.68748500e-01, 2.00680000e-04, 5.55800000e-05],
@@ -753,7 +752,7 @@ class GPWFiles(CachedFilesHandler):
                        'linesearch_algo': {'name': 'max-step',
                                            'max_step': 0.2}}
         calc = self.GPAW(
-            legacy_gpaw=legacy_gpaw,
+            legacy_gpaw=False,
             mode='lcao',
             basis='dzp',
             h=0.24,

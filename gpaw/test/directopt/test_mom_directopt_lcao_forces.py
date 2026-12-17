@@ -10,7 +10,7 @@ from gpaw.new.etdm.tools import excite
 @pytest.mark.do
 def test_mom_directopt_lcao_forces(in_tmp_dir, gpw_files):
     delta = 0.01
-    calc = gpw_files.co_mom_do_lcao_forces(legacy_gpaw=False)
+    calc = gpw_files.co_mom_do_lcao_forces()
     atoms = calc.atoms
     atoms.calc = calc
 
