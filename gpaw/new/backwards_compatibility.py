@@ -64,9 +64,9 @@ class FakeWFS:
         ibz = ibzwfs.ibz
         self.kd = ibz._old_kd(ibzwfs.nspins, ibzwfs.kpt_comm)
         self.bd = BandDescriptor(ibzwfs.nbands, ibzwfs.band_comm)
-        self.grid = density.nt_sR.desc
+        self.grid = potential.vt_sR.desc
         self.gd = self.grid._gd
-        atomdist = density.D_asii.layout.atomdist
+        atomdist = potential.dH_asii.layout.atomdist
         self.atom_partition = AtomPartition(atomdist.comm, atomdist.rank_a)
         # self.setups.set_symmetry(ibzwfs.ibz.symmetries.symmetry)
         self.occ_calc = occ_calc
@@ -250,7 +250,7 @@ class FakeWFS:
         self.ibzwfs._write_wave_functions(writer, spin_k_shape, flags)
 
     def write_occupations(self, writer):
-        _, occ_skn = self.ibzwfs.get_all_eigs_and_occs()
+        occ_skn = self.ibzwfs.get_all_occs()
         if not self.ibzwfs.collinear:
             occ_skn = occ_skn[0]
         writer.write(occupations=occ_skn)
@@ -291,13 +291,23 @@ class KPT:
         if isinstance(wfs, PWFDWaveFunctions):
             self.psit_nX = wfs.psit_nX
         else:
-            self.C_nM = wfs.C_nM.data
-            self.S_MM = wfs.S_MM.data.conj()
             self.P_aMi = wfs.P_aMi
         if mode == 'fd':
             self.phase_cd = wfs.psit_nX.desc.phase_factor_cd
         else:
             self.phase_cd = None
+
+    @property
+    def C_nM(self):
+        return self.wfs.C_nM.data
+
+    @C_nM.setter
+    def C_nM(self, value):
+        self.wfs.C_nM.data[:] = value
+
+    @property
+    def S_MM(self):
+        return self.wfs.S_MM.data.conj()
 
     @property
     def P_ani(self):
@@ -354,7 +364,6 @@ class FakeDensity:
     def __init__(self,
                  ibzwfs: IBZWaveFunctions,
                  density: Density,
-                 potential: Potential,
                  pot_calc: PotentialCalculator,
                  densities: Densities | None = None):
         self.setups = pot_calc.setups

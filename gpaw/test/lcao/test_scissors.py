@@ -3,23 +3,26 @@ from ase import Atoms
 
 from gpaw.lcao.scissors import non_self_consistent_scissors_shift as nsc_shift
 from gpaw.mpi import world
-from gpaw.new.ase_interface import GPAW
+from gpaw import GPAW
 from gpaw.spinorbit import soc_eigenstates
 
 
-def test_scissors():
+def test_scissors(tag=0):
     """Opens gap in one of two isolated H2 moleculs."""
-    h2 = Atoms('2H2', [[0, 0, 0], [0, 0, 0.74],
-                       [4, 0, 0], [4, 0, 0.74]])
+    h2 = Atoms('2H2',
+               [[0, 0, 0], [0, 0, 0.74],
+                [4, 0, 0], [4, 0, 0.74]],
+               tags=[0, 0, 1, 1])
     h2.center(vacuum=3.0)
     d = 1.0
     h2.calc = GPAW(mode='lcao',
                    basis='sz(dzp)',
                    eigensolver={'name': 'scissors',
-                                'shifts': [(-d, d, 2)]},
+                                'shifts': {tag: (-d, d)}},
                    symmetry='off',
                    parallel={'domain': 1,
                              'band': world.size,
+                             'distribute_density': False,
                              'sl_auto': True},
                    txt=None)
     h2.get_potential_energy()
@@ -30,7 +33,7 @@ def test_scissors():
     assert iv - iii == pytest.approx(d, abs=0.01)
 
     # Non self-consistent:
-    eigs2 = nsc_shift([(-d, d, 2)], h2.calc.dft)[0, 0]
+    eigs2 = nsc_shift({tag: (-d, d)}, h2.calc.dft)[0, 0]
     assert eigs2 == pytest.approx(eigs1)
 
     # Check also fixed-density calculations:
@@ -39,7 +42,7 @@ def test_scissors():
     assert eigs3 == pytest.approx(eigs1)
 
     # SOC corrections:
-    eigs4 = soc_eigenstates(calc).eigenvalues()[0]
+    eigs4 = soc_eigenstates(calc, zora=True).eigenvalues()[0]
     assert eigs4[::2] == pytest.approx(eigs1)
     assert eigs4[1::2] == pytest.approx(eigs1)
 

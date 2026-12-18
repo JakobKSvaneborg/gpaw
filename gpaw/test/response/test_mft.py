@@ -3,11 +3,7 @@ Test with unrealisticly loose parameters to catch if the numerics change.
 """
 
 import numpy as np
-
-# General modules
 import pytest
-
-# Script modules
 from ase.build import bulk
 
 from gpaw import GPAW, PW, FermiDirac
@@ -23,8 +19,7 @@ from gpaw.response.mft import (HeisenbergExchangeCalculator,
                                calculate_pair_site_zeeman_energy,
                                calculate_single_particle_site_magnetization,
                                calculate_single_particle_site_zeeman_energy)
-from gpaw.response.site_data import (AtomicSites,
-                                     calculate_site_magnetization,
+from gpaw.response.site_data import (AtomicSites, calculate_site_magnetization,
                                      calculate_site_zeeman_energy,
                                      get_site_radii_range)
 from gpaw.response.site_kernels import (CylindricalSiteKernels,
@@ -55,7 +50,8 @@ def test_Fe_bcc(in_tmp_dir, gpw_files, mpi):
     # ---------- Script ---------- #
 
     # Extract the ground state fixture
-    calc = mpi.GPAW(gpw_files['fe_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['fe_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     nbands = response_band_cutoff['fe_pw']
     atoms = calc.atoms
 
@@ -141,17 +137,18 @@ def test_Co_hcp(in_tmp_dir, gpw_files, mpi):
     # of random noise, that one cannot trust individual values of J very well.
     # This is improved when increasing the number of k-points, but the problem
     # never completely vanishes
-    J_atol = 1.e-2
-    J_rtol = 5.e-2
+    J_atol = 0.01
+    J_rtol = 0.05
     # However, derived physical values have an increased error cancellation due
     # to their collective nature.
-    mw_rtol = 25e-3  # relative tolerance of absolute results
-    mw_ctol = 5.e-2  # relative tolerance on kernel and eta self-consistency
+    mw_rtol = 0.025  # relative tolerance of absolute results
+    mw_ctol = 0.05  # relative tolerance on kernel and eta self-consistency
 
     # ---------- Script ---------- #
 
     # Extract the ground state fixture
-    calc = mpi.GPAW(gpw_files['co_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['co_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     nbands = response_band_cutoff['co_pw']
     atoms = calc.get_atoms()
 
@@ -242,7 +239,7 @@ def test_NiO_withU(in_tmp_dir, xc, comm, add_cwd_to_setup_paths):
 
     a0 = 4.17
     a = bulk('NiO', 'rocksalt', a=a0)
-    a.set_initial_magnetic_moments([2, 0])
+    a.set_initial_magnetic_moments([2, 2])
 
     if xc == 'LDA':
         e0_q = np.array([0., -2.98733, -0.03207])
@@ -256,12 +253,9 @@ def test_NiO_withU(in_tmp_dir, xc, comm, add_cwd_to_setup_paths):
                 xc=xc,
                 setups={'Ni': ':d,4.0'},
                 kpts={'size': (2, 2, 2), 'gamma': True},
+                eigensolver={'niter': 4},
                 occupations=FermiDirac(0.001),
-                convergence={'density': 1e-5},
-                mixer={'method': 'difference',
-                       'beta': 0.05,
-                       'weight': 50},
-                parallel=dict(domain=1),
+                parallel=dict(domain=1, distribute_density=False),
                 communicator=comm)
     a.calc = calc
     a.get_potential_energy()
@@ -287,7 +281,8 @@ def test_NiO_withU(in_tmp_dir, xc, comm, add_cwd_to_setup_paths):
 @pytest.mark.parametrize('qrel', generate_qrel_q())
 def test_Co_site_magnetization_sum_rule(in_tmp_dir, gpw_files, qrel, mpi):
     # Set up ground state adapter and basic parameters
-    calc = mpi.GPAW(gpw_files['co_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['co_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     gs = ResponseGroundStateAdapter(calc)
     sites = get_co_sites(gs)
     context = ResponseContext(txt='Co_sum_rule.txt', comm=mpi.comm)
@@ -352,7 +347,8 @@ def test_Co_site_magnetization_sum_rule(in_tmp_dir, gpw_files, qrel, mpi):
 @pytest.mark.parametrize('qrel', generate_qrel_q())
 def test_Co_site_zeeman_energy_sum_rule(in_tmp_dir, gpw_files, qrel, mpi):
     # Set up ground state adapter and atomic site data
-    calc = mpi.GPAW(gpw_files['co_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['co_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     gs = ResponseGroundStateAdapter(calc)
     sites = get_co_sites(gs)
     context = ResponseContext('Co_sum_rule.txt', comm=mpi.comm)
@@ -427,7 +423,8 @@ def get_Co_exchange_reference(qrel):
 @pytest.mark.parametrize('qrel', generate_qrel_q())
 def test_Co_exchange(in_tmp_dir, gpw_files, qrel, mpi):
     # Set up ground state adapter and atomic site data
-    calc = mpi.GPAW(gpw_files['co_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['co_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     gs = ResponseGroundStateAdapter(calc)
     context = ResponseContext('Co_exchange.txt', comm=mpi.comm)
     sites = get_co_sites(gs)
@@ -484,7 +481,8 @@ def test_Co_exchange(in_tmp_dir, gpw_files, qrel, mpi):
 @pytest.mark.parallel
 def test_heisenberg_distribution_over_transitions(in_tmp_dir, gpw_files, mpi):
     # Set up ground state adapter and atomic site data
-    calc = mpi.GPAW(gpw_files['co_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['co_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     gs = ResponseGroundStateAdapter(calc)
     sites = get_co_sites(gs)
 

@@ -48,7 +48,7 @@ autoclass_content = 'both'
 modindex_common_prefix = ['gpaw.']
 intersphinx_mapping = {
     'python': (f'https://docs.python.org/3.{year - 2012}', None),
-    'ase': ('https://ase-lib.org', None),
+    'ase': ('https://docs.ase-lib.org', None),
     'numpy': ('https://numpy.org/doc/stable', None),
     'cupy': ('https://docs.cupy.dev/en/stable', None),
     'scipy': ('https://docs.scipy.org/doc/scipy', None),
@@ -60,6 +60,7 @@ nitpick_ignore = [('py:class', 'gpaw.calculator.GPAW'),
                   ('py:class', 'OldGPAW'),
                   ('py:class', 'Atoms'),
                   ('py:class', 'np.ndarray'),
+                  ('py:class', 'JelliumRegion'),
                   ('py:class', 'ase.spectrum.dosdata.GridDOSData'),
                   ('py:class', 'ase.atoms.Atoms'),
                   ('py:class', 'gpaw.point_groups.group.PointGroup'),
@@ -81,7 +82,10 @@ nitpick_ignore = [('py:class', 'gpaw.calculator.GPAW'),
                   ('py:class', 'ModuleType'),
                   ('py:class', 'IO'),
                   ('py:class', 'KptsType'),
-                  ('py:class', 'gpaw.gpu.cpupy.ndarray')]
+                  ('py:class', 'gpaw.gpu.cpupy.ndarray'),
+                  ('py:class', 'Cavity'),
+                  ('py:class', 'Dielectric'),
+                  ('py:class', 'Interaction')]
 html_theme = 'sphinx_rtd_theme'
 # html_theme_path = [sphinx_rtd_theme.get_html_theme_path()]
 html_style = 'gpaw.css'

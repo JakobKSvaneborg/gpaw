@@ -74,22 +74,21 @@ def prepare_mom_calculation(calc,
         if calc._dft is None:
             calc.create_new_calculation(atoms)
 
-    occ_mom = OccupationsMOM(calc.wfs,
-                             numbers,
-                             use_projections,
-                             update_numbers,
-                             use_fixed_occupations,
-                             width,
-                             niter_width_update,
-                             width_increment)
+    kwargs = dict(numbers=np.array(numbers, copy=True),
+                  use_projections=use_projections,
+                  update_numbers=update_numbers,
+                  use_fixed_occupations=use_fixed_occupations,
+                  width=width,
+                  niter_width_update=niter_width_update,
+                  width_increment=width_increment)
     if not new_gpaw:
+        occ_mom = OccupationsMOM(calc.wfs, **kwargs)
         calc.set(occupations=occ_mom, _set_ok=True)
     else:
-        calc.dft.scf_loop.occ_calc.occ = occ_mom
-        calc.dft.results = {}
+        calc.dft.change(occupations={'name': 'mom', **kwargs})
+        occ_mom = calc.dft.scf_loop.occ_calc.occ
 
     calc.log(occ_mom)
-
     return occ_mom
 
 
@@ -119,9 +118,14 @@ class OccupationsMOM:
         self.niter_width_update = niter_width_update
         self.width_increment = width_increment / Ha
 
-        parallel_layout = ParallelLayout(self.wfs.bd,
-                                         self.wfs.kd.comm,
-                                         self.wfs.gd.comm)
+        if hasattr(self.wfs, 'potential'):
+            domain_comm = self.wfs.potential.vt_sR.desc.comm
+        else:
+            domain_comm = self.wfs.gd.comm
+        parallel_layout = ParallelLayout(
+            self.wfs.bd,
+            self.wfs.kd.comm,
+            domain_comm)
         self.occ = FixedOccupationNumbers(numbers, parallel_layout)
         self.extrapolate_factor = self.occ.extrapolate_factor
 

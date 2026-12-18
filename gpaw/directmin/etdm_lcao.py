@@ -74,8 +74,7 @@ class LCAOETDM:
                  constraints=None,
                  subspace_convergence=5e-4,
                  localize_every=None,
-                 printinnerloop=False,
-                 ):
+                 printinnerloop=False):
         """Class for direct orbital optimization in LCAO mode.
 
         Parameters
@@ -529,10 +528,14 @@ class LCAOETDM:
                 self.ind_all_up[u] = self.ind_ov_up[u]
             if self.representation == 'sparse':
                 self.ind_all_up[u] = self.ind_sparse_up[u]
-            elif self.representation == 'full' and self.dtype == complex:
+            # elif self.representation == 'full' and self.dtype == complex:
+            elif self.representation == 'full':
                 # Take indices of all upper triangular and diagonal
                 # elements of A_BigMatrix
-                self.ind_all_up[u] = np.triu_indices(self.n_dim[u])
+                if self.dtype == complex:
+                    self.ind_all_up[u] = np.triu_indices(self.n_dim[u])
+                elif self.dtype == float:
+                    self.ind_all_up[u] = np.triu_indices(self.n_dim[u], 1)
 
             shape_of_oo = len(self.ind_oo_up[u][0])
             shape_of_ov = len(self.ind_ov_up[u][0])
@@ -567,6 +570,10 @@ class LCAOETDM:
                 if not self.ind_oo_up[k][0].size \
                         or not self.ind_oo_up[k][1].size:
                     self.n_dim_oo[k] = 0  # Skip PZ localization if requested
+
+            if self.ind_all_up[k][0].size == 0:
+                self.ind_all_up[k] = (np.array([], dtype=np.intp),
+                                      np.array([], dtype=np.intp))
 
         self.ind_up = deepcopy(self.ind_all_up)
         self.a_vec_u = deepcopy(self.a_vec_all_u)
@@ -942,8 +949,7 @@ class LCAOETDM:
                'need_init_orbs': self.need_init_orbs,
                'constraints': self.constraints,
                'subspace_convergence': self.subspace_convergence,
-               'excited_state': self.excited_state
-               }
+               'excited_state': self.excited_state}
         if self.gmf:
             ret['partial_diagonalizer'] = \
                 self.searchdir_algo.partial_diagonalizer.todict()

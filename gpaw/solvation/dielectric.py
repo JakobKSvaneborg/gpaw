@@ -14,6 +14,11 @@ class Dielectric(NeedsGD):
     del_eps_del_g_g -- Partial derivative with respect to
                        the cavity. (A point-wise dependence
                        on the cavity is assumed).
+    eps_version     -- Counts the changes of eps_gradeps (by allocate()
+                       and update()), so that users can tell whether it
+                       has changed without comparing arrays. Required by
+                       the plane-wave Poisson solver. Code that writes
+                       into eps_gradeps directly must increment it.
     """
 
     def __init__(self, epsinf):
@@ -28,6 +33,7 @@ class Dielectric(NeedsGD):
         self.eps_gradeps = None  # eps_g, dxeps_g, dyeps_g, dzeps_g
         self.del_eps_del_g_g = None
         self.cavity = None
+        self.eps_version = 0
 
     def todict(self):
         return {'epsinf': self.epsinf}
@@ -52,6 +58,7 @@ class Dielectric(NeedsGD):
         self.eps_gradeps.append(eps_g)
         self.eps_gradeps.extend([gd.zeros() for gd in (self.gd, ) * 3])
         self.del_eps_del_g_g = self.gd.empty()
+        self.eps_version += 1
 
     @property
     def epsinf(self):
@@ -73,8 +80,8 @@ class Dielectric(NeedsGD):
             np.multiply(
                 self.del_eps_del_g_g,
                 cavity.grad_g_vg[i],
-                self.eps_gradeps[1 + i]
-            )
+                self.eps_gradeps[1 + i])
+        self.eps_version += 1
 
     def update_eps_only(self):
         raise NotImplementedError
@@ -120,5 +127,4 @@ class CMDielectric(Dielectric):
         t = 1. - self.cavity.g_g
         self.eps_gradeps[0][:] = (3. * (ei + 2.)) / ((ei - 1.) * t + 3.) - 2.
         self.del_eps_del_g_g[:] = (
-            (3. * (ei - 1.) * (ei + 2.)) / ((ei - 1.) * t + 3.) ** 2
-        )
+            (3. * (ei - 1.) * (ei + 2.)) / ((ei - 1.) * t + 3.) ** 2)

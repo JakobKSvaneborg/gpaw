@@ -1,7 +1,8 @@
 # BLAS utils for "noblas = True" builds
 
-import numpy as np
 from typing import TypeVar
+
+import numpy as np
 
 T = TypeVar('T', float, complex)
 
@@ -32,6 +33,7 @@ def rk(alpha, a: np.ndarray, beta, c: np.ndarray, trans='c'):  # noqa
         c += alpha * a.dot(a.conj().T)
     # Drop imaginary parts on the diagonal (adhering to reference BLAS)
     np.fill_diagonal(c, c.diagonal().real)
+
 
 def r2k(alpha, a, b, beta, c, trans='c'):  # noqa
     """NOTE: Fills in the entire c matrix, unlike the C-blas version that only

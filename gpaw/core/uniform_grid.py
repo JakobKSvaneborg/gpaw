@@ -133,7 +133,8 @@ class UGDesc(Domain['UGArray']):
             size=None,
             pbc=None,
             zerobc=None,
-            decomp=None) -> UGDesc:
+            decomp=None,
+            _lazy=False) -> UGDesc:
         """Create new uniform grid description."""
         reuse_decomp = (decomp is None and comm == 'inherit' and
                         size is None and pbc is None and zerobc is None)
@@ -271,14 +272,17 @@ class UGDesc(Domain['UGArray']):
     def fft_plans(self,
                   flags: int = fftw.MEASURE,
                   xp=np,
-                  dtype=None) -> fftw.FFTPlans:
+                  dtype=None,
+                  blocksize: int | None = None) -> fftw.FFTPlans:
         """Create FFTW-plans."""
         if dtype is None:
             dtype = self.dtype
         if self.comm.rank == 0:
-            return fftw.create_plans(self.size_c, dtype, flags, xp)
+            return fftw.create_plans(self.size_c, dtype, flags, xp=xp,
+                                     blocksize=blocksize)
         else:
-            return fftw.create_plans([0, 0, 0], dtype)
+            return fftw.create_plans([0, 0, 0], dtype, xp=xp,
+                                     blocksize=blocksize)
 
     def ranks_from_fractional_positions(self,
                                         relpos_ac: Array2D) -> Array1D:
@@ -505,6 +509,8 @@ class UGArray(XArray[UGDesc]):
             Target PWArray object.
         """
         assert not self.desc.zerobc_c.any()
+        if plan:
+            assert plan.xp is self.xp
         if out is None:
             assert pw is not None
             out = pw.empty(dims=self.dims, xp=self.xp)
@@ -575,11 +581,16 @@ class UGArray(XArray[UGDesc]):
         if not self.desc.zerobc_c.any():
             return self
         grid = self.desc.new(zerobc=False)
-        new = grid.empty(self.dims)
+        new = grid.empty(self.dims, xp=self.xp)
         new.data[:] = 0.0
         *_, i, j, k = self.data.shape
         new.data[..., -i:, -j:, -k:] = self.data
         return new
+
+    def from_pbc_grid(self, pbc_array):
+        """Undo ``to_pbc_grid``."""
+        *_, i, j, k = self.data.shape
+        self.data[:] = pbc_array.data[..., -i:, -j:, -k:]
 
     def multiply_by_eikr(self, kpt_c: Vector | None = None) -> None:
         """Multiply by `exp(ik.r)`."""
@@ -708,6 +719,8 @@ class UGArray(XArray[UGDesc]):
             if grid is None:
                 raise ValueError('Please specify "grid" or "out".')
             out = grid.empty(self.dims, xp=self.xp)
+        if grid is None:
+            grid = out.desc
 
         if out.desc.zerobc_c.any() or self.desc.zerobc_c.any():
             raise ValueError('Grids must have zerobc=False!')
@@ -721,6 +734,12 @@ class UGArray(XArray[UGDesc]):
             else:
                 out.scatter_from()
             return out
+
+        if grid.myshape == self.desc.myshape:
+            out.data[:] = self.data
+            return out
+
+        is_real = np.issubdtype(self.desc.dtype, np.floating)
 
         size1_c = self.desc.size_c
         size2_c = out.desc.size_c
@@ -741,7 +760,7 @@ class UGArray(XArray[UGDesc]):
         a0, a1, a2 = size1_c // 2 - size2_c // 2
         b0, b1, b2 = size2_c // 2 + size1_c // 2 + 1
 
-        if self.desc.dtype == float:
+        if is_real:
             b2 = size2_c[2] // 2 + 1
             a2 = 0
             axes = [0, 1]
@@ -759,7 +778,7 @@ class UGArray(XArray[UGDesc]):
             b_Q[a0:b0, a1, a2:b2] += b_Q[a0:b0, b1 - 1, a2:b2]
             b_Q[a0:b0, a1, a2:b2] *= 0.5
             b1 -= 1
-        if self.desc.dtype == complex and e2:
+        if not is_real and e2:
             b_Q[a0:b0, a1:b1, a2] += b_Q[a0:b0, a1:b1, b2 - 1]
             b_Q[a0:b0, a1:b1, a2] *= 0.5
             b2 -= 1

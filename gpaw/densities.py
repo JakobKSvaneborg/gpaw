@@ -15,7 +15,7 @@ from gpaw.spline import Spline
 from gpaw.typing import Array1D, Array2D, Array3D, Vector
 
 if TYPE_CHECKING:
-    from gpaw.new.calculation import DFTCalculation
+    from gpaw.dft import DFT
 
 
 class Densities:
@@ -30,7 +30,7 @@ class Densities:
         self.setups = setups
 
     @classmethod
-    def from_calculation(cls, calculation: DFTCalculation):
+    def from_calculation(cls, calculation: DFT):
         density = calculation.density
         return cls(density.nt_sR,
                    density.D_asii,
@@ -71,8 +71,7 @@ class Densities:
 
     def _pseudo_densities(self,
                           grid_spacing: float = None,  # Ang
-                          grid_refinement: int = None,
-                          ) -> UGArray:
+                          grid_refinement: int = None) -> UGArray:
         nt_sR = self.nt_sR.to_pbc_grid()
         grid = nt_sR.desc
         if grid_spacing is not None:
@@ -90,8 +89,7 @@ class Densities:
                                *,
                                grid_spacing: float = None,  # Ang
                                grid_refinement: int = None,
-                               skip_core: bool = False,
-                               ) -> UGArray:
+                               skip_core: bool = False) -> UGArray:
         n_sR = self._pseudo_densities(grid_spacing, grid_refinement)
         ncomponents = n_sR.dims[0]
         nspins = ncomponents % 3

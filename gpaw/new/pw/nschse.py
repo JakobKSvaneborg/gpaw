@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from time import time
-from typing import IO, TYPE_CHECKING, Sequence
+from typing import IO, TYPE_CHECKING
 
 import numpy as np
 from ase.units import Ha
+
 from gpaw.core import PWArray, PWDesc, UGArray
 from gpaw.core.atom_arrays import AtomArrays
 from gpaw.mpi import broadcast
@@ -25,16 +27,16 @@ from gpaw.setup import Setups
 from gpaw.utilities import pack_density, unpack_hermitian
 
 if TYPE_CHECKING:
-    from gpaw.new.calculation import DFTCalculation
+    from gpaw.dft import DFT
 
 
 class NonSelfConsistentHybridXCCalculator:
     @classmethod
     def from_dft_calculation(cls,
-                             dft: DFTCalculation,
+                             dft: DFT,
                              xc: str,
                              *,
-                             log: str | Path | IO[str] | None = '-',
+                             log: str | Path | IO[str] | None = '-'
                              ) -> NonSelfConsistentHybridXCCalculator:
         """Create HSE06-eigenvalue calculator from DFT calculation."""
         return cls(dft.ibzwfs,  # type: ignore [arg-type]
@@ -180,7 +182,7 @@ class NonSelfConsistentHybridXCCalculator:
         dhyb_sin = np.array(dhyb_isn).transpose((1, 0, 2))
         deig_sin = dhyb_sin - dxc_sin
 
-        self.log('HSE06-eigenvalue shifts:')
+        self.log('Eigenvalue shifts:')
         self.log(f'  min: {deig_sin.min():.3f} eV')
         self.log(f'  ave: {deig_sin.mean():.3f} eV')
         self.log(f'  max: {deig_sin.max():.3f} eV')
@@ -332,7 +334,7 @@ def nsc_corrections(density: Density,
     return dxc_sR, dhyb_sR, dxc_asii, dhyb_asii
 
 
-def non_self_consistent_matrix_elements(dft: DFTCalculation,
+def non_self_consistent_matrix_elements(dft: DFT,
                                         xc: str = 'HSE06') -> np.ndarray:
     """Calculate non self-consistent matrix elements of hybrid XC.
 
@@ -375,10 +377,10 @@ def non_self_consistent_matrix_elements(dft: DFTCalculation,
 class NonSelfConsistentHSE06(NonSelfConsistentHybridXCCalculator):
     @classmethod
     def from_dft_calculation(cls,
-                             dft: DFTCalculation,
+                             dft: DFT,
                              xc: str = 'HSE06',
                              *,
-                             log: str | Path | IO[str] | None = '-',
+                             log: str | Path | IO[str] | None = '-'
                              ) -> NonSelfConsistentHybridXCCalculator:
         assert xc == 'HSE06'
         warnings.warn(

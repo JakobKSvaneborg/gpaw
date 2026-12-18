@@ -6,9 +6,9 @@ import pytest
 # Script modules
 from ase.units import Ha
 
-from gpaw.mpi import serial_comm
 from gpaw.atom.radialgd import AERadialGridDescriptor
 from gpaw.lfc import LFC
+from gpaw.mpi import serial_comm
 from gpaw.old.grid_descriptor import GridDescriptor
 from gpaw.old.kpt_descriptor import KPointDescriptor
 from gpaw.old.pw.descriptor import PWDescriptor
@@ -228,7 +228,8 @@ def test_Fe_bxc(gpw_files, mpi):
     # Bxc calculation
 
     # Set up calculator and plane-wave descriptor
-    calc = mpi.GPAW(gpw_files['fe_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['fe_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     atoms = calc.atoms
     gs = ResponseGroundStateAdapter(calc)
     context = ResponseContext(comm=mpi.comm)

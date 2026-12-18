@@ -1,13 +1,15 @@
-from gpaw.new.basis_functions import (BasisFunctionCollectionBase,
-                                      BasisFunctionInstance, GeometryHelpers,
-                                      BasisFunctionDesc, BlockCoords)
-from gpaw.gpu import cupy as cp, cupyx
-from gpaw.sphere.spherical_harmonics import Y
-from gpaw.typing import override
+from functools import cached_property
 
 import numpy as np
 from scipy.interpolate import CubicSpline
-from functools import cached_property
+
+from gpaw.gpu import cupy as cp
+from gpaw.gpu import cupyx
+from gpaw.new.basis_functions import (BasisFunctionCollectionBase,
+                                      BasisFunctionDesc, BasisFunctionInstance,
+                                      BlockCoords, GeometryHelpers)
+from gpaw.sphere.spherical_harmonics import Y
+from gpaw.typing import override
 
 
 class PrecalcBlock:
@@ -69,8 +71,7 @@ class PrecalcBlock:
         indices_Rc = np.indices(tuple(self.shape)).transpose((1, 2, 3, 0))
         indices_Rc += self.start_c
         return indices_Rc @ (
-            (self.grid.cell_cv.T / self.grid.size_c).T
-        )
+            (self.grid.cell_cv.T / self.grid.size_c).T)
 
     def get_local_start_end_c(self) -> tuple[np.ndarray, np.ndarray]:
         """start_c and end_c for looping over block-local XYZ arrays."""
@@ -153,8 +154,7 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
         on_gpu = self.uses_gpu()
 
         self.spline_pool = (
-            SplinePoolGPUPurePython() if on_gpu else SplinePoolPurePython()
-        )
+            SplinePoolGPUPurePython() if on_gpu else SplinePoolPurePython())
 
         for phi_desc in phi_i:
             self.spline_pool.add_spline(phi_desc)
@@ -209,8 +209,7 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
                 for m in range(0, phi.get_num_mu()):
                     block.evaluated_phi_mg[mu_local + m] = (
                         f_r * Y(l**2 + m,
-                                d_Gv[..., 0], d_Gv[..., 1], d_Gv[..., 2])
-                    )
+                                d_Gv[..., 0], d_Gv[..., 1], d_Gv[..., 2]))
                 mu_local += phi.get_num_mu()
 
             assert np.all(np.isfinite(block.evaluated_phi_mg))
@@ -265,8 +264,7 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
             for atom_idx in range(self.num_atoms):
                 atom_mu_range = self.get_mu_range_a(atom_idx)
                 f_sM[:, atom_mu_range.start:atom_mu_range.stop] = (
-                    f_asi[atom_idx]
-                )
+                    f_asi[atom_idx])
 
             for block in self.get_relevant_blocks():
                 assert block.evaluated_phi_mg is not None
@@ -288,8 +286,7 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
 
                     for s in range(num_spins):
                         nt_sG[s, sx:ex, sy:ey, sz:ez] += (
-                            f_sM[s, mu] * phi2_mg[local_m]
-                        )
+                            f_sM[s, mu] * phi2_mg[local_m])
 
         else:
             raise NotImplementedError(
@@ -313,7 +310,7 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
             if out:
                 return out
             else:
-                return xp.empty((0))
+                return xp.empty(0)
 
         M = self.Mmax
         if out is not None:
@@ -374,17 +371,11 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
 
     @override
     def construct_density(self,
-                          rho_MM,
+                          rho_MM: np.ndarray | cp.ndarray,
                           nt_G: np.ndarray | cp.ndarray,
                           q):
         """"""
         assert np.all(nt_G.shape == self.grid.mysize_c)
-
-        num_work_rows = (self._matrix_distribution_rules.mu_end
-                         - self._matrix_distribution_rules.mu_start)
-        if num_work_rows <= 0:
-            # nothing to do
-            return
 
         if self.has_precalculated_phi():
             self._construct_density_with_precalculation(
@@ -398,7 +389,7 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
 
     def _construct_density_with_precalculation(
         self,
-        rho_MM,
+        rho_MM: np.ndarray | cp.ndarray,
         nt_G: np.ndarray | cp.ndarray,
         mu_start: int,
         mu_end: int
@@ -412,6 +403,14 @@ class BasisFunctionCollectionPurePython(BasisFunctionCollectionBase):
                         start_c[1]:end_c[1],
                         start_c[2]:end_c[2]]
 
-            rho_mm = rho_MM[block.M_m][:, block.M_m]
-            nt_g += np.einsum('mxyz, nxyz, mn -> xyz', phi_mg, phi_mg, rho_mm,
-                              optimize=True)
+            # Account for row distribution
+            local_m = [i for i, mu in enumerate(block.M_m)
+                       if mu_start <= mu < mu_end]
+            local_rows = [mu - mu_start for mu in block.M_m
+                          if mu_start <= mu < mu_end]
+
+            phi_rows = phi_mg[local_m]
+            rho_mm = rho_MM[local_rows][:, block.M_m]
+
+            nt_g += np.einsum('mxyz, nxyz, mn -> xyz', phi_rows, phi_mg,
+                              rho_mm, optimize=True)

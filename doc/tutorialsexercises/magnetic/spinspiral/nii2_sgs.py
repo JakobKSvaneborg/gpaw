@@ -1,5 +1,5 @@
 from ase.build import mx2
-from gpaw.new.ase_interface import GPAW
+from gpaw import GPAW
 import numpy as np
 
 atoms = mx2('NiI2', kind='1T', a=3.969662131560825,
@@ -23,11 +23,6 @@ for i, q_c in enumerate(path):
                       'ecut': ecut,
                       'qspiral': q_c},
                 xc='LDA',
-                mixer={'backend': 'pulay',
-                       'beta': 0.05,
-                       'method': 'sum',
-                       'nmaxold': 5,
-                       'weight': 100},
                 symmetry='off',
                 parallel={'domain': 1, 'band': 1},
                 magmoms=magmoms,

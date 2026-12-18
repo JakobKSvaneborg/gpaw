@@ -84,7 +84,7 @@ where
 
 .. math::
 
-    \gamma = 
+    \gamma =
     \frac{\Omega}{(2\pi)^2}\sqrt{\pi/\alpha}-
     \sum_{\bk}\sum_{\bG\neq\bk}F(\bk-\bG).
 
@@ -100,7 +100,7 @@ The gradient is:
 
 where `1/|\bk_1-\bk_2-\bG|^2` is replaced by `\gamma` for the term where
 `\bk_1=\bk_2` and `\bG=0`.
-   
+
 
 .. [#Sorouri] *Accurate and Efficient Method for the Treatment of Exchange in a
    Plane-Wave Basis*,

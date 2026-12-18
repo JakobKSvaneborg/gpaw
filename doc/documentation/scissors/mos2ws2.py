@@ -1,13 +1,13 @@
 from ase.build import mx2
-from gpaw.new.ase_interface import GPAW
+from gpaw import GPAW
 
 
-def mos2wds(shifts: list[tuple[float, float, int]], tag: str) -> None:
+def mos2wds(shifts: dict[int, list[float]], tag: str) -> None:
     """WS2 layer on top of MoS2 layer."""
     atoms = mx2(formula='MoS2', kind='2H', a=3.184, thickness=3.13,
-                size=(1, 1, 1))
+                size=(1, 1, 1), tags=[1, 1, 1])
     atoms += mx2(formula='WS2', kind='2H', a=3.184, thickness=3.15,
-                 size=(1, 1, 1))
+                 size=(1, 1, 1), tags=[2, 2, 2])
     atoms.positions[3:, 2] += 3.6 + (3.13 + 3.15) / 2
     atoms.positions[3:] += [-1 / 3, 1 / 3, 0] @ atoms.cell
     atoms.center(vacuum=6.0, axis=2)
@@ -28,7 +28,7 @@ def mos2wds(shifts: list[tuple[float, float, int]], tag: str) -> None:
 
 
 if __name__ == '__main__':
-    for i, shifts in enumerate([[],
-                                [(-0.5, 0.5, 3)],
-                                [(0.5, 0.5, 3), (-0.5, -0.5, 3)]]):
+    for i, shifts in enumerate([{},
+                                {1: [-0.5, 0.5]},
+                                {1: [0.5, 0.5], 2: [-0.5, -0.5]}]):
         mos2wds(shifts, f'mos2ws2-{i}')

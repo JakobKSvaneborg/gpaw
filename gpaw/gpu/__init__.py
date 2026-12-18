@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from gpaw import ENVVAR_GPAW_NO_GPU_MPI
-from gpaw.new.timer import trace
 from gpaw.cgpaw.gpu import magma
+from gpaw.new.timer import trace
 
 device_id = None
 """Device id"""
@@ -47,6 +47,7 @@ else:
         from cupy.cuda import runtime
         is_hip = runtime.is_hip
         cupy_is_fake = False
+
     except ImportError:
         cupy_is_fake = True
         is_hip = False
@@ -314,7 +315,7 @@ def as_numpy(a: np.ndarray | cupy.ndarray
         return
     b = a.get()
     yield b
-    a[:] = cupy.asarray(b)
+    a.set(b)
 
 
 def as_np(array: np.ndarray | cupy.ndarray, dtype=None) -> np.ndarray:

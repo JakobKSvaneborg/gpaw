@@ -1,11 +1,11 @@
 import pytest
 from ase.build import molecule
-from ase.units import kcal, mol
+from ase.units import Ha, kcal, mol
 
 from gpaw import GPAW
-from gpaw.solvation import SolvationGPAW, get_HW14_water_kwargs
+from gpaw.old.solvation import SolvationGPAW
+from gpaw.solvation import Solvation, get_HW14_water_kwargs
 from gpaw.utilities.adjust_cell import adjust_cell
-
 
 parameters = {
     'mode': 'fd',
@@ -23,9 +23,11 @@ def h2o(legacy_gpaw):
     atoms = molecule('H2O')
     adjust_cell(atoms, vac, parameters['h'])
 
-    kwargs = get_HW14_water_kwargs()
-    kwargs.update(parameters)
-    atoms.calc = SolvationGPAW(**kwargs, legacy_gpaw=legacy_gpaw)
+    solvation = get_HW14_water_kwargs()
+    if legacy_gpaw:
+        atoms.calc = SolvationGPAW(**parameters, **solvation)
+    else:
+        atoms.calc = GPAW(**parameters, extensions=[Solvation(**solvation)])
     atoms.get_potential_energy()
 
     return atoms
@@ -57,7 +59,8 @@ def test_solvation_water_water(legacy):
         Esurfwater = H2O.calc.get_solvation_interaction_energy('surf')
         assert Ewater == pytest.approx(Eelwater + Esurfwater, abs=1e-14)
     else:
-        Esurfwater = H2O.calc.dft.solvation.interaction_energy()
+        e_ia = H2O.calc.dft.solvation.get_energy_contributions()
+        Esurfwater = Ha * sum(e_ia.values())
     assert Esurfwater == pytest.approx(0.058, abs=0.002)
 
 

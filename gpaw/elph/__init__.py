@@ -23,7 +23,7 @@ displacements. The implementation supports calculations of the el-ph coupling
 in both finite and periodic systems, i.e. expressed in a basis of molecular
 orbitals or Bloch states.
 
-The implementation is based on finite-difference calculations of the the atomic
+The implementation is based on finite-difference calculations of the atomic
 gradients of the effective potential expressed on a real-space grid. The el-ph
 couplings are obtained from LCAO representations of the atomic gradients of the
 effective potential and the electronic states.
@@ -42,20 +42,21 @@ given by the sum of the following contributions::
                               a,ij
 
                                _
-                              \        d  ~a     .        ~a
+                              \        d  ~b     .        ~b
                             +  ) < i | -- p  >  /_\H    < p | j >
                               /_       du  i        ij     j
-                              a,ij
+                               ij
 
                                _
-                              \        ~a     .        d  ~a
+                              \        ~b     .        d  ~b
                             +  ) < i | p  >  /_\H    < -- p  | j >
                               /_        i        ij    du  j
-                              a,ij
+                               ij
 
 where the first term is the derivative of the potential (Hartree + XC) and the
 last three terms originate from the PAW (pseudopotential) part of the effective
-DFT Hamiltonian.
+DFT Hamiltonian.  The second term has contributions from all atoms a; in the
+last two terms b is the displaced atom, the only one whose projectors move.
 
 """
 from .displacements import DisplacementRunner
@@ -69,5 +70,4 @@ __all__ = [
     "Supercell",
     "ElectronPhononMatrix",
     "ResonantRamanCalculator",
-    "RamanData",
-]
+    "RamanData"]

@@ -1,8 +1,8 @@
 from math import pi
 
 import numpy as np
-
 from gpaw.fd_operators import Gradient
+from gpaw.gpu import cupy as cp
 from gpaw.sphere.lebedev import Y_nL, weight_n
 from gpaw.utilities.blas import axpy
 from gpaw.xc.functional import XCFunctional
@@ -20,15 +20,12 @@ def stress_gga_term(gd, sigma_xg, gradn_svg, dedsigma_xg):
     for v1 in range(3):
         for v2 in range(3):
             stress_vv[v1, v2] -= 2 * stress_integral(
-                gd, gradn_svg[0, v1] * gradn_svg[0, v2], dedsigma_xg[0]
-            )
+                gd, gradn_svg[0, v1] * gradn_svg[0, v2], dedsigma_xg[0])
             if nspins == 2:
                 stress_vv[v1, v2] -= 2 * stress_integral(
-                    gd, gradn_svg[0, v1] * gradn_svg[1, v2], dedsigma_xg[1]
-                )
+                    gd, gradn_svg[0, v1] * gradn_svg[1, v2], dedsigma_xg[1])
                 stress_vv[v1, v2] -= 2 * stress_integral(
-                    gd, gradn_svg[1, v1] * gradn_svg[1, v2], dedsigma_xg[2]
-                )
+                    gd, gradn_svg[1, v1] * gradn_svg[1, v2], dedsigma_xg[2])
     return stress_vv
 
 
@@ -56,7 +53,7 @@ class GGARadialExpansion:
             e_g, dedn_sg, b_vsg, dedsigma_xg = \
                 self.rcalc(rgd, n_sLg, Y_L, dndr_sLg, rnablaY_Lv, n,
                            *self.args)
-            dEdD_sqL += np.dot(rgd.dv_g * dedn_sg,
+            dEdD_sqL += np.dot(dedn_sg,
                                n_qg.T)[:, :, np.newaxis] * (w * Y_L)
             dedsigma_xg *= rgd.dr_g
             B_vsg = dedsigma_xg[::2] * b_vsg
@@ -107,8 +104,6 @@ def add_radial_gradient_correction(rgd, sigma_xg, dedsigma_xg, a_sg):
         rgd.derivative2(rgd.dv_g * dedsigma_xg[1] * a_sg[0], v_g)
         vv_sg[1] -= v_g
 
-    vv_sg[:, 1:] /= rgd.dv_g[1:]
-    vv_sg[:, 0] = vv_sg[:, 1]
     return vv_sg
 
 
@@ -122,7 +117,7 @@ class GGARadialCalculator:
         self.kernel.calculate(e_g, n_sg, dedn_sg, sigma_xg, dedsigma_xg)
         vv_sg = add_radial_gradient_correction(rgd, sigma_xg,
                                                dedsigma_xg, a_sg)
-        return e_g, dedn_sg + vv_sg, b_vsg, dedsigma_xg
+        return e_g, rgd.dv_g * dedn_sg + vv_sg, b_vsg, dedsigma_xg
 
 
 def calculate_sigma(gd, grad_v, n_sg):
@@ -168,6 +163,9 @@ def add_gradient_correction(grad_v, gradn_svg, sigma_xg, dedsigma_xg, v_sg):
     Adds arbitrary data to sigma_xg.  Be sure to pass a copy if you need
     sigma_xg after calling this function.
     """
+    if not isinstance(gradn_svg, np.ndarray):
+        tmp_r = np.empty(gradn_svg.shape[2:5])
+        grad_v = [GPUGrad(grad, tmp_r) for grad in grad_v]
     nspins = len(v_sg)
     # vv_g is a calculation buffer.  Its contents will be corrupted.
     vv_g = sigma_xg[0]
@@ -184,6 +182,18 @@ def add_gradient_correction(grad_v, gradn_svg, sigma_xg, dedsigma_xg, v_sg):
                 # TODO: can the number of gradient evaluations be reduced?
 
 
+class GPUGrad:
+    # Our GPU-kernel for doing this is unstable, do we transfer to
+    # the CPU, do the work there and transfer back the result.
+    def __init__(self, grad, tmp_r):
+        self.grad = grad
+        self.tmp_r = tmp_r
+
+    def __call__(self, n_r, gradn_r):
+        self.grad(cp.asnumpy(n_r), self.tmp_r)
+        gradn_r.set(self.tmp_r)
+
+
 def gga_vars(gd, grad_v, n_sg):
     nspins = len(n_sg)
     sigma_xg, gradn_svg = calculate_sigma(gd, grad_v, n_sg)
@@ -192,6 +202,7 @@ def gga_vars(gd, grad_v, n_sg):
 
 
 def get_gradient_ops(gd, nn, xp):
+    xp = np  # xp=cp currently broken:
     return [Gradient(gd, v, n=nn, xp=xp).apply for v in range(3)]
 
 
@@ -258,6 +269,9 @@ class GGA(XCFunctional):
                                 dndr_sg[:, np.newaxis],
                                 np.zeros((1, 3)), n=None)[:2]
         v_sg[:] = dedn_sg
+        dv_g = rgd.dv_g.copy()
+        dv_g[0] = 1
+        v_sg[..., :] /= dv_g
         return rgd.integrate(e_g)
 
 

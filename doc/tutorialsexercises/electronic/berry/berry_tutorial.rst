@@ -65,6 +65,7 @@ charges tell us how the atoms are affected by an external electric field.
   :header: Ba, , , ,Ti, , , ,O, , , ,O, , , ,O, , ,
   :file: born_charges_BaTiO3.csv
 
+
 Topological properties of stanene from parallel transport
 =========================================================
 
@@ -112,8 +113,9 @@ moments of hybrid Wannier functions localized along the `x`-direction and
 these functions have a spinor structure with a well-defined value of
 `\langle S_z\rangle`. [#Olsen]_
 
-Polarization from from parallel transport
-=========================================
+
+Polarization from parallel transport
+====================================
 
 The parallel transport module can also be used to calculate the polarization.
 Strictly speaking the parallel transport algorithm is not required for the
@@ -134,8 +136,8 @@ is seen to exactly reproduce the value of 0.45 `C/m^2` found above. Spin-orbit
 coupling may be switched on by setting scale=1 in the script.
 
 .. [#Zhang] Y. Zhang, J. Sun, J. P. Perdew, and X. Wu
-	    :doi:`10.1103/PhysRevB.96.035143`
+            :doi:`10.1103/PhysRevB.96.035143`
 .. [#King-Smith] R. D. King-Smith, D. Vanderbilt
-	    :doi:`10.1103/PhysRevB.47.1651`
+            :doi:`10.1103/PhysRevB.47.1651`
 .. [#Olsen] T. Olsen, E. Andersen, T. Okugawa, D. Torelli, T. Deilmann, K. S. Thygesen
-	    :doi:`10.1103/PhysRevMaterials.3.024005`
+            :doi:`10.1103/PhysRevMaterials.3.024005`

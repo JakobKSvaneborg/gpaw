@@ -1,9 +1,20 @@
+workflow:
+  rules:
+    # Don't create duplicate pipelines for a push to a branch that has an open MR
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    # Otherwise create the pipeline in all standard cases, including scheduled ones
+    - when: always
+
+
 variables:
   PYTHONUSERBASE: ".local"
+  DOCKERSUFFIX: ""  # Set to "-staging" to get the staging dockers
   IMAGE_PATH: "registry.gitlab.com/gpaw/gpaw-ci-containers"
-  IMAGE_MAIN_OLDEST: "$IMAGE_PATH/main:oldest"
-  IMAGE_MAIN_LATEST: "$IMAGE_PATH/main:latest"
+  IMAGE_MAIN_OLDEST: "$IMAGE_PATH/main:oldest${DOCKERSUFFIX}"
+  IMAGE_MAIN_LATEST: "$IMAGE_PATH/main:latest${DOCKERSUFFIX}"
   IMAGE_CUDA: "$IMAGE_PATH/cuda:11"
+  IMAGE_ROCM: "$IMAGE_PATH/rocm:7.2-staging"
   OMP_NUM_THREADS: "1"
   # CI for branches inside the GPAW namespace will run on lyn/torden
   # because the GPAW project settings define the CI variable
@@ -12,17 +23,11 @@ variables:
   # pipelines on shared runners.
   DEFAULT_RUNNER_TAG: "saas-linux-small-amd64"
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/pip-cache"
+  MPIEXEC: "mpiexec --bind-to=none"
   # We override the Dockers PIP_NO_CACHE_DIR="1" here so that we
   # actually use the cache:
   PIP_NO_CACHE_DIR: ""
   COV: "--cov=gpaw --cov-report= "
-  # OpenMPI binds processes to specific physical cores (cf. mpiexec
-  # manpage) when there are <= 2 cores.  This will cause it to
-  # oversubscribe the /same/ physical cores when running simultaneous
-  # size==2 jobs.  We therefore tell GPAW to tell mpiexec not to do
-  # this.  This problem was not observed on camd-runner2 because it
-  # uses hyperthreading and so was equipped to redistribute the load.
-  GPAW_MPI_OPTIONS: "--bind-to none"
 
 default:
   before_script:
@@ -47,7 +52,9 @@ stages:
   stage: build
   before_script:
     - !reference [default, before_script]
+    - pip install pytest
     - pip install --user --no-deps git+https://gitlab.com/ase/ase.git
+    - pip install coverage
     - |
       cat << EOF > siteconfig.py
       mpi = True
@@ -85,38 +92,6 @@ stages:
     expire_in: 30 mins
 
 
-.lumi-job:
-  tags:
-    - lumi
-  rules:
-    - if: ($GITLAB_USER_LOGIN == "jensj" || $GITLAB_USER_LOGIN == "mikaelkuisma" || $GITLAB_USER_LOGIN == "trossi") && ($CI_PIPELINE_SOURCE == "push")
-      allow_failure: true
-  id_tokens:
-    CI_JOB_JWT:
-      aud: https://gitlab.com
-
-
-.lumi-g-job:
-  extends: .lumi-job
-  variables:
-    LUMI_PROJECT: "project_465000939"
-    SCHEDULER_PARAMETERS: "-A $LUMI_PROJECT -N 1 --ntasks-per-node=1 --gpus-per-node=1 -t 00:10:00 -p small-g"
-  before_script:
-    - export EBU_USER_PREFIX=/projappl/$LUMI_PROJECT/EasyBuild
-    - module load cray-python/3.11.7
-    - module load LUMI/24.03
-    - module load partition/G
-    - module load cpeGNU/24.03
-    - module load rocm/6.0.3
-    - module load cray-fftw/3.3.10.7
-    - module load CuPy/13.2.0-cpeGNU-24.03-rocm             # from EBU_USER_PREFIX
-    - module load ELPA/2024.05.001-cpeGNU-24.03-rocm        # from EBU_USER_PREFIX
-    - module load libxc/6.2.2-cpeGNU-24.03                  # from EBU_USER_PREFIX
-    - export GPAW_SETUP_PATH=/projappl/$LUMI_PROJECT/gpaw-setups-24.1.0
-    - export MPICH_GPU_SUPPORT_ENABLED=1
-    - !reference [default, before_script]
-
-
 build:
   image: $IMAGE_MAIN_OLDEST
   extends:
@@ -124,7 +99,7 @@ build:
   script:
     - cat siteconfig.py
     - pip install --user --log build.log --editable . -v
-    - gpaw -P 1 info
+    - gpaw info
   cache:
     key: cache-build-oldest
     paths:
@@ -138,7 +113,7 @@ build-latest:
   script:
     - >
       pip install --upgrade
-      pytest pytest-cov coverage pytest-xdist pytest-test-groups
+      "pytest<9.1" pytest-cov coverage pytest-xdist pytest-test-groups
     - |
       cat << EOF >> siteconfig.py
       define_macros += [('NDEBUG', None)]
@@ -155,21 +130,16 @@ build-latest:
       include_dirs += [libvdwxc_dir / 'include']
 
       elpa = True
-      elpa_dir = Path('/install/elpa')
-      elpa_libdir = elpa_dir / 'lib'
       # Maybe we should do a glob to avoid version dependence:
-      elpa_includedir = elpa_dir / 'include/elpa-2022.11.001'
       libraries += ['elpa']
-      library_dirs += [f'{elpa_libdir}']
-      extra_link_args += [f'-Wl,-rpath={elpa_libdir}']
-      include_dirs += [f'{elpa_includedir}']
+      include_dirs += ['/usr/include/elpa']
 
       EOF
     - cat siteconfig.py
     - pip install --user --upgrade numpy scipy
     - pip install --user --upgrade mpi4py
     - pip install --user --editable . -v
-    - gpaw -P 1 info
+    - gpaw info
   cache:
     key: cache-build-latest
     paths:
@@ -195,43 +165,6 @@ build-cuda:
       libraries += ['magma']
       EOF
     - cat siteconfig.py
-    - pip install -v --user --log build.log --editable .
-  cache:
-    key: cache-build-cuda
-    paths:
-     - $PIP_CACHE_DIR
-
-
-build-hip-cuda:
-  image: $IMAGE_CUDA
-  when: manual
-  extends:
-    - .build
-  script:
-    - |
-      cat << EOF >> siteconfig.py
-      gpu = True
-      gpu_target = 'hip-cuda'
-      gpu_compiler = 'hipcc'
-      gpu_compile_args = ['-O3',
-                          '-g',
-                          '-v']
-      libraries += ['cudart', 'hipblas']
-
-      # Suppress warnings from hip-cuda headers
-      extra_compile_args += ['-Wno-deprecated-declarations',
-                             '-Wno-implicit-int',
-                             ]
-      undef_macros += ['GPAW_GPU_AWARE_MPI']
-
-      # MAGMA
-      magma = True
-      libraries += ['magma']
-      EOF
-    - cat siteconfig.py
-     # Set env variable for HIPCC because otherwise it fails to pass the -std
-    # flag to underlying nvcc/cicc... and may default to c++14.
-    - export HIPCC_COMPILE_FLAGS_APPEND="-std=c++17"
     - pip install -v --user --log build.log --editable .
   cache:
     key: cache-build-cuda
@@ -268,6 +201,39 @@ build-cuda-makefile:
     - pip install -v --user --log build.log --editable . --no-build-isolation
   cache:
     key: cache-build-cuda
+    paths:
+     - $PIP_CACHE_DIR
+
+
+build-rocm:
+  image: $IMAGE_ROCM
+  extends:
+    - .build
+  # Run the build on mi210 runner to avoid pulling the image to other runners
+  tags:
+    - mi210
+  script:
+    - |
+      cat << EOF >> siteconfig.py
+      gpu = True
+      gpu_target = 'hip-amd'
+      gpu_compiler = 'hipcc'
+      gpu_include_dirs = []
+      gpu_compile_args = [
+          '-g',
+          '-O3',
+          '--offload-arch=gfx90a',
+          ]
+      libraries += ['amdhip64', 'hipblas']
+
+      # MAGMA
+      magma = True
+      libraries += ['magma']
+      EOF
+    - cat siteconfig.py
+    - pip install -v --user --log build.log --no-build-isolation --editable .
+  cache:
+    key: cache-build-rocm
     paths:
      - $PIP_CACHE_DIR
 
@@ -318,58 +284,6 @@ build-cuda-minimal:
      - $PIP_CACHE_DIR
 
 
-build-lumi-g:
-  extends:
-    - .build
-    - .lumi-g-job
-  when: manual
-  script:
-    - module load buildtools-python/24.03-cray-python3.11
-    - |
-      cat << EOF > siteconfig.py
-      mpi = True
-      compiler = 'CC'
-      compiler_args = []
-      libraries = []
-      library_dirs = []
-      include_dirs = []
-      extra_compile_args = [
-          '-g',
-          '-O3',
-          '-fopenmp',
-          '-fPIC',
-          '-Wall',
-          '-Wno-stringop-overflow',  # suppress warnings from MPI_STATUSES_IGNORE
-          #'-Werror',
-          ]
-      extra_link_args = ['-fopenmp']
-
-      fftw = True
-      libraries += ['fftw3']
-
-      scalapack = True
-
-      libraries += ['xc']
-
-      define_macros += [('GPAW_ASYNC', None)]
-
-      gpu = True
-      gpu_target = 'hip-amd'
-      gpu_compiler = 'hipcc'
-      gpu_include_dirs = []
-      gpu_compile_args = [
-          '-g',
-          '-O3',
-          '--offload-arch=gfx90a',
-          ]
-      libraries += ['amdhip64', 'hipblas']
-      EOF
-    - cat siteconfig.py
-    - pip install --user --no-deps ase==3.23.0
-    - pip install --user --no-deps -v --log build.log --editable .
-    - gpaw info
-
-
 prepare-libxc:
   image: $IMAGE_MAIN_OLDEST
   stage: build
@@ -378,16 +292,18 @@ prepare-libxc:
   before_script:
     - export PREFIX=`realpath $PREFIX`
   script:
-    - git clone -b 7.0.0 https://gitlab.com/libxc/libxc.git
+    - git clone -b 7.2.0 https://gitlab.com/libxc/libxc.git
     - cd libxc
-    - autoreconf -i
     - >
-      ./configure --enable-shared --disable-static --disable-fortran --prefix=$PREFIX
-      --disable-kxc
-      --disable-lxc
-      # Enable kxc, lxc, ... derivatives only if needed (affects compilation time)
-    - make | tee ../libxc-build.log
-    - make install
+      cmake -B build -S .
+      -DCMAKE_INSTALL_PREFIX=$PREFIX
+      -DCMAKE_INSTALL_LIBDIR=lib
+      -DBUILD_SHARED_LIBS=ON
+      -DENABLE_FORTRAN=OFF
+      -DMAXORDER=2
+      -DBUILD_TESTING=OFF
+    - cmake --build build | tee ../libxc-build.log
+    - cmake --install build
   when: manual
   artifacts:
     paths:
@@ -412,7 +328,7 @@ build-libxc:
       EOF
     - cat siteconfig.py
     - pip install --user --log build.log --editable .
-    - gpaw -P 1 info
+    - gpaw info
 
 
 gpwfiles:
@@ -435,7 +351,7 @@ gpwfiles:
       - coverage-$CI_JOB_NAME
     expire_in: 30 mins
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
       when: on_success
       allow_failure: true
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -494,7 +410,7 @@ test-minimal:
       pytest -v -m ci -We
 
 
-.test-cuda-minimal:
+test-cuda-minimal:
   image: $IMAGE_CUDA
   extends:
     - .test
@@ -509,7 +425,7 @@ test-minimal:
     - pytest -v -m gpu
 
 
-.test-cuda:
+test-cuda:
   image: $IMAGE_CUDA
   extends:
     - .test
@@ -524,7 +440,7 @@ test-minimal:
     - pytest -v -m gpu
 
 
-.test-cuda-mpi:
+test-cuda-mpi:
   image: $IMAGE_CUDA
   extends:
     - .test
@@ -535,11 +451,11 @@ test-minimal:
   script:
     - nvidia-smi
     - gpaw info
-    - GPAW_DEBUG=1 gpaw -P 2 python -m pytest -v -x -m gpu
-    - gpaw -P 4 python -m pytest -v -x -m gpu
+    - GPAW_DEBUG=1 $MPIEXEC -n 2 gpaw python -m pytest -v -x -m gpu
+    - $MPIEXEC -n 4 gpaw python -m pytest -v -x -m gpu
 
 
-.test-cuda-mpi-makefile-build:
+test-cuda-mpi-makefile-build:
   image: $IMAGE_CUDA
   extends:
     - .test
@@ -551,47 +467,39 @@ test-minimal:
     - nvidia-smi
     # just a very lightweight test as we mainly want to ensure that
     # runtime linking is OK
-    - GPAW_USE_GPUS=1 gpaw -P 2 test
+    - GPAW_USE_GPUS=1 gpaw test
 
 
-test-hip-cuda:
-  image: $IMAGE_CUDA
+test-rocm:
+  image: $IMAGE_ROCM
   extends:
     - .test
   needs:
-    - job: build-hip-cuda
+    - job: build-rocm
   tags:
-    - cuda
+    - mi210
   script:
-    - nvidia-smi
+    - rocm-smi
+    - rocm-smi --showbus
     - gpaw info
+    - python -c 'import cupy; import cupyx; from cupy.cuda import runtime'
     - pytest -v -m gpu
 
 
-test-lumi-g:
+test-rocm-mpi:
+  image: $IMAGE_ROCM
   extends:
     - .test
-    - .lumi-g-job
   needs:
-    - build-lumi-g
+    - job: build-rocm
+  tags:
+    - mi210
   script:
-    - rocm-smi || true  # rocm-smi yields non-zero return code
+    - rocm-smi
+    - rocm-smi --showbus
     - gpaw info
-    - pytest -v -m gpu
-
-
-test-lumi-g-mpi:
-  extends:
-    - .test
-    - .lumi-g-job
-  needs:
-    - build-lumi-g
-  variables:
-    SCHEDULER_PARAMETERS: "-A $LUMI_PROJECT -N 1 --ntasks-per-node=2 --gpus-per-node=2 -t 00:10:00 -p small-g"
-  script:
-    - rocm-smi || true  # rocm-smi yields non-zero return code
-    - gpaw info
-    - srun pytest -v -m gpu
+    - GPAW_DEBUG=1 mpiexec -n 2 gpaw python -m pytest -v -x -m gpu
+    - mpiexec -n 4 gpaw python -m pytest -v -x -m gpu
 
 
 test-libxc:
@@ -616,7 +524,7 @@ check-agts:
     - mq init
     - mq workflow -p agts.py -zT | tail -1 | tee task_count
     - >
-      [[ `cut -d ' ' -f1 < task_count` -ge 501 ]] || (echo "Too few agts tasks"; exit 1)
+      [[ `cut -d ' ' -f1 < task_count` -ge 649 ]] || (echo "Too few agts tasks"; exit 1)
 
 
 lint:
@@ -629,6 +537,8 @@ lint:
     - echo "compileall"
     - python --version
     - python -We:invalid -m compileall -f -q gpaw/
+    - pip install sphinx-lint
+    - sphinx-lint doc/
     - echo "flake8"
     - pip install flake8
     - flake8 --version
@@ -637,25 +547,28 @@ lint:
     - >
       flake8
       --doctests
-      --exclude "doc/platforms/*,doc/*/summerschool26/*/"
+      --exclude "doc/platforms/*,doc/summerschools/summerschool26/machinelearning/*"
       --extend-ignore E402
       doc
     - >
       flake8
       --doctests
       --extend-ignore E402,E501
-      doc/summerschools/summerschool26/catalysis
       doc/platforms/Linux/Niflheim
-
+    - (cd gpaw/new && python ../utilities/jj_check.py)
+    - (cd gpaw && python utilities/jj_check.py *.py)
+    - (cd doc && python ../gpaw/utilities/jj_check.py)
 
 typecheck:
   image: $IMAGE_MAIN_LATEST
   stage: build
-  script:
-    - pip install mypy
+  before_script:
+    - pip freeze
+    - python -m pip install mypy
     - python --version
-    - mypy --version
-    - mypy --pretty
+    - python -m mypy --version
+  script:
+    - python -m mypy --pretty
   cache:
     key: cache-typecheck
     paths:
@@ -679,7 +592,7 @@ docs:
 # too spammy on the URLs)
 #     - python -c "from gpaw.utilities.urlcheck import test; test()"
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
       allow_failure: true
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -695,7 +608,7 @@ nightly-all:
   script:
     - echo This is only a dummy job used to trigger other jobs
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
       allow_failure: true
     - if: $CI_PIPELINE_SOURCE == "schedule"
@@ -704,7 +617,7 @@ nightly-all:
 .nightly:
   image: $IMAGE_MAIN_LATEST
   variables:
-    GPAW_MPI_NPROCS: "1"
+    RUNNER_MPI_NPROCS: "1"
     GPAW_TESTGROUPS: "1"
     GPAW_MYTESTGROUP: "1"
   extends:
@@ -727,7 +640,7 @@ nightly-all:
       EOF
 
     # Now split "nightly-mpi-8-group-2-3" into into variables we need:
-    - export GPAW_MPI_NPROCS=$(python parse_jobname.py 2)
+    - export RUNNER_MPI_NPROCS=$(python parse_jobname.py 2)
     - export GPAW_MYTESTGROUP=$(python parse_jobname.py 4)
     - export GPAW_TESTGROUPS=$(python parse_jobname.py 5)
 
@@ -745,7 +658,7 @@ nightly-all:
     - export GPAW_PREEXEC_SCRIPT=$(realpath preexec.py)
   script:
     - >
-      gpaw -P $GPAW_MPI_NPROCS python -m pytest
+      $MPIEXEC -n $RUNNER_MPI_NPROCS gpaw python -m pytest
       --test-group-count $GPAW_TESTGROUPS --test-group=$GPAW_MYTESTGROUP
       --test-group-random-seed=42
       $COV --instafail -r s --durations 30
@@ -753,11 +666,10 @@ nightly-all:
     - coverage combine gpaw-coverage-*
     - mv .coverage coverage-$CI_JOB_NAME
   rules:
-    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
       when: on_success
       allow_failure: true
     - if: $CI_PIPELINE_SOURCE == "schedule"
-  #  - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   artifacts:
     paths:
       - coverage-$CI_JOB_NAME
@@ -765,6 +677,8 @@ nightly-all:
 
 
 nightly-mpi-1-group-1-1:
+  variables:
+    GPAW_TEST_MPIEXEC_COMMAND: "mpiexec"
   extends:
     - .nightly
   script:
@@ -811,19 +725,19 @@ nightly-mpi-8-group-2-2:
     - .nightly
 
 
-nightly-mpi4py-4-group-1-2:
+nightly-gpawmpi-4-group-1-2:
   extends:
     - .nightly
   variables:
-    GPAW_MPI_BACKEND: "mpi4py"
+    GPAW_MPI_BACKEND: "cgpaw"
     GPAW_DEBUG: "1"
 
 
-nightly-mpi4py-4-group-2-2:
+nightly-gpawmpi-4-group-2-2:
   extends:
     - .nightly
   variables:
-    GPAW_MPI_BACKEND: "mpi4py"
+    GPAW_MPI_BACKEND: "cgpaw"
     GPAW_DEBUG: "1"
 
 
@@ -839,10 +753,13 @@ coverage-combine:
     - nightly-mpi-4-group-2-2
     - nightly-mpi-8-group-1-2
     - nightly-mpi-8-group-2-2
-    - nightly-mpi4py-4-group-1-2
-    - nightly-mpi4py-4-group-2-2
+    - nightly-gpawmpi-4-group-1-2
+    - nightly-gpawmpi-4-group-2-2
   tags:
     - xeon40
+  before_script:
+    - pip install coverage
+    - pip freeze
   script:
     - coverage combine coverage-gpwfiles coverage-nightly-*
     - coverage report
@@ -860,6 +777,11 @@ coverage-combine:
     paths:
       - htmlcov
     expire_in: 1 week
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: on_success
+      allow_failure: true
+    - if: $CI_PIPELINE_SOURCE == "schedule"
 
 
 pages:

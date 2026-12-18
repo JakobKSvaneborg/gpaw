@@ -69,8 +69,8 @@ to the formula
 
 The parameter `\Delta\omega_0` is the frequency spacing at `\omega=0` and
 `\omega_2` is the frequency where the spacing has increased to
-`2\Delta\omega_0`. In general a lower value of `\omega_2` gives a more non-
-linear grid and less frequency points.
+`2\Delta\omega_0`. In general a lower value of `\omega_2` gives a more
+non-linear grid and less frequency points.
 
 Below, the frequency grid is visualized for different values of
 `\omega_2`. You can find the script for reproducing this figure here:
@@ -493,15 +493,15 @@ There are few points about the implementation that we emphasize:
 Drude phenomenological scattering rate
 ======================================
 A phenomenological scattering rate can be introduced using the ``rate``
-parameter in the optical limit. By default this is zero but can be set by
-using::
+parameter in the optical limit. By default this parameter is not set, but it
+is required when calculating intraband contributions using the Drude model.
+For example, by writing::
 
     df = DielectricFunction(...
                             rate=0.1,
                             ...)
 
-to set a scattering rate of 0.1 eV. If rate='eta' then the code with use the
-specified ``eta`` parameter. Note that the implementation of the rate parameter
+a scattering rate of 0.1 eV is used. Note that the implementation of the rate parameter
 differs from some literature by a factor of 2 for consistency with the linear
 response formalism. In practice the Drude rate is implemented as
 

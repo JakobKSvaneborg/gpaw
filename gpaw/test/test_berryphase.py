@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from gpaw.mpi import serial_comm
 from gpaw import GPAW
 from gpaw.berryphase import (get_berry_phases, parallel_transport,
                              polarization_phase)
+from gpaw.mpi import serial_comm
 
 # Values from an earlier test
 ref_phi_mos2_km = np.array(
@@ -76,8 +76,8 @@ def test_parallel_transport_i2sb2(in_tmp_dir, gpw_files, mpi):
     # We test that the values don't change too much. This will
     # also guarantee that the results agree qualitatively with
     # the c2db plot
-    assert phivalues == pytest.approx([3.115, 5.309, 3.970, 4.455,
-                                       3.970, 4.455, 3.115, 5.309], abs=0.05)
+    assert phivalues == pytest.approx([3.179, 5.246, 4.001, 4.424,
+                                       4.001, 4.424, 3.179, 5.246], abs=0.05)
 
 
 def load_renormalized_data(name):

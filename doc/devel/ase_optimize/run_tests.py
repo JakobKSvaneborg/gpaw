@@ -1,7 +1,7 @@
 import sys
 
 import ase.db
-from ase.optimize.test.test import (test_optimizer, all_optimizers,
+from ase.optimize.test.test import (check_optimizer, all_optimizers,
                                     get_optimizer)
 from gpaw import GPAW
 
@@ -26,4 +26,4 @@ else:
 
 for opt in optimizers:
     optimizer = get_optimizer(opt)
-    test_optimizer(systems, optimizer, lcao, 'lcao-', db)
+    check_optimizer(systems, optimizer, lcao, 'lcao-', db)

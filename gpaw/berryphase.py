@@ -11,7 +11,7 @@ from ase.dft.kpoints import get_monkhorst_pack_size_and_offset
 from gpaw import GPAW
 from gpaw.ibz2bz import (get_overlap, get_overlap_coefficients,
                          get_phase_shifted_overlap_coefficients)
-from gpaw.mpi import normalize_communicator, serial_comm, rank0_call
+from gpaw.mpi import normalize_communicator, rank0_call, serial_comm
 from gpaw.spinorbit import soc_eigenstates
 from gpaw.utilities.blas import gemmdot
 
@@ -234,8 +234,7 @@ def _polarization_phase(calc):
         'phase_c': phase_c,
         'electronic_phase_c': electronic_phase_c,
         'atomic_phase_c': atomic_phase_c,
-        'dipole_phase_c': dipole_phase_c,
-    }
+        'dipole_phase_c': dipole_phase_c}
 
     return phases_c
 
@@ -250,8 +249,7 @@ def ionic_phase(atoms: Atoms):
 
     results = {
         'phase_c': atomic_phase_c,
-        'atomic_phase_c': atomic_phase_c,
-    }
+        'atomic_phase_c': atomic_phase_c}
 
     return results
 
@@ -360,10 +358,13 @@ def parallel_transport(calc, direction=0, name=None, scale=1.0, bands=None,
     phase_shifted_dO_aii = get_phase_shifted_overlap_coefficients(
         dO_aii, calc.spos_ac, -b_c)
 
-    soc_kpts = soc_eigenstates(calc, scale=scale, theta=theta, phi=phi)
+    soc_kpts = soc_eigenstates(calc, scale=scale, theta=theta, phi=phi,
+                               zora=True)
 
     def projections(bz_index):
         proj = soc_kpts[bz_index].projections
+        if hasattr(proj, 'copy'):
+            return proj.copy()
         new_proj = proj.new()
         new_proj.matrix.array = proj.matrix.array.copy()
         return new_proj
@@ -399,8 +400,8 @@ def parallel_transport(calc, direction=0, name=None, scale=1.0, bands=None,
             u_msxyz = np.swapaxes(u_mxsyz, 1, 2)
             u2_nsG[bands] = u_msxyz
             for a in range(len(calc.atoms)):
-                assert not proj2.collinear
                 P2_msi = proj2[a][bands]
+                assert P2_msi.ndim == 3
                 for s in range(2):
                     P2_mi = P2_msi[:, s]
                     P2_mi = np.dot(U_mm, P2_mi)
@@ -430,8 +431,8 @@ def parallel_transport(calc, direction=0, name=None, scale=1.0, bands=None,
         u_msxyz = np.swapaxes(u_mxsyz, 1, 2)
         u2_nsG[bands] = u_msxyz
         for a in range(len(calc.atoms)):
-            assert not proj2.collinear
             P2_msi = proj2[a][bands]
+            assert P2_msi.ndim == 3
             for s in range(2):
                 P2_mi = P2_msi[:, s]
                 P2_mi = np.dot(U_mm, P2_mi)

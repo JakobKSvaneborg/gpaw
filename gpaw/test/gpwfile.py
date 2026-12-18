@@ -9,6 +9,7 @@ from ase.build.supercells import make_supercell
 from ase.lattice.compounds import L1_2
 from ase.lattice.hexagonal import Graphene
 from ase.units import Bohr
+
 from gpaw import FD, GPAW, LCAO, PW, Davidson, FermiDirac, Mixer
 from gpaw.directmin.derivatives import Davidson as SICDavidson
 from gpaw.directmin.etdm_fdpw import FDPWETDM
@@ -146,8 +147,7 @@ class GPWFiles(CachedFilesHandler):
         soc = True if calc_type == 'ncolsoc' else False
 
         Ni.calc = GPAW(
-            legacy_gpaw=False,
-            mode={'name': 'pw', 'ecut': 380},
+            mode={'name': 'pw', 'ecut': 380, 'soc': soc},
             xc='LDA',
             nbands='200%',
             kpts={'size': (4, 4, 4), 'gamma': True},
@@ -159,7 +159,6 @@ class GPWFiles(CachedFilesHandler):
                          'bands': 'CBM+10',
                          'eigenstates': 1e-12},
             magmoms=magmoms,
-            soc=soc,
             communicator=self.comm,
             txt=self.folder / f'fcc_Ni_{calc_type}.txt')
         Ni.get_potential_energy()
@@ -270,8 +269,7 @@ class GPWFiles(CachedFilesHandler):
             spinpol=True,
             symmetry='off',
             nbands=-5,
-            convergence={'eigenstates': 4.0e-6},
-        )
+            convergence={'eigenstates': 4.0e-6})
         atm.get_potential_energy()
         return atm.calc
 
@@ -330,6 +328,7 @@ class GPWFiles(CachedFilesHandler):
         atoms = self.h3_maker(pbc=False)
         atoms.set_initial_magnetic_moments([1, 0, 0])
         calc = self.GPAW(
+            legacy_gpaw=True,
             mode='lcao',
             h=0.3,
             spinpol=True,
@@ -380,6 +379,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_do_gmf_lcao(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(),
             basis='dzp',
             h=0.22,
@@ -389,23 +389,23 @@ class GPWFiles(CachedFilesHandler):
             nbands='nao',
             symmetry='off',
             spinpol=True,
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
-        )
+            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8})
         atm.get_potential_energy()
         return atm.calc
 
     @gpwfile
-    def h2o_do_lcao(self):
+    def h2o_do_lcao(self, convergence=None, eigensolver=None):
         atm = self.h2o_maker(vacuum=5.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=False,
             mode=LCAO(),
             basis='dzp',
             occupations={'name': 'fixed-uniform'},
-            eigensolver='etdm',
+            eigensolver=eigensolver or {'name': 'etdm-lcao'},
+            convergence=convergence,
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            symmetry='off',
-        )
+            symmetry='off')
         atm.get_potential_energy()
         return atm.calc
 
@@ -413,6 +413,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_cdo_lcao(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(),
             basis='dzp',
             h=0.22,
@@ -422,8 +423,7 @@ class GPWFiles(CachedFilesHandler):
             nbands='nao',
             symmetry='off',
             spinpol=True,
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
-        )
+            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8})
         atm.get_potential_energy()
         return atm.calc
 
@@ -431,6 +431,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_cdo_lcao_sic(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(force_complex_dtype=True),
             h=0.22,
             occupations={'name': 'fixed-uniform'},
@@ -439,13 +440,12 @@ class GPWFiles(CachedFilesHandler):
                 'localizationtype': 'PM_PZ',
                 'localizationseed': 42,
                 'subspace_convergence': 1e-3,
-                'functional': {'name': 'PZ-SIC', 'scaling_factor': (0.5, 0.5)},
-            },
+                'functional': {'name': 'PZ-SIC',
+                               'scaling_factor': (0.5, 0.5)}},
             convergence={'eigenstates': 1e-4},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            symmetry='off',
-        )
+            symmetry='off')
         atm.get_potential_energy()
         return atm.calc
 
@@ -464,13 +464,11 @@ class GPWFiles(CachedFilesHandler):
                 localizationtype='FB_ER',
                 grad_tol_pz_localization=1.0e-3,
                 maxiter_pz_localization=200,
-                converge_unocc=True,
-            ),
+                converge_unocc=True),
             convergence={'eigenstates': 1e-4},
             mixer={'backend': 'no-mixing'},
             symmetry='off',
-            spinpol=True,
-        )
+            spinpol=True)
         atm.get_potential_energy()
         return atm.calc
 
@@ -478,19 +476,18 @@ class GPWFiles(CachedFilesHandler):
     def h2o_lcaosic(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(force_complex_dtype=True),
             h=0.22,
             occupations={'name': 'fixed-uniform'},
             eigensolver=LCAOETDM(
                 localizationtype='PM_PZ',
                 localizationseed=42,
-                functional={'name': 'PZ-SIC', 'scaling_factor': (0.5, 0.5)},
-            ),
+                functional={'name': 'PZ-SIC', 'scaling_factor': (0.5, 0.5)}),
             convergence={'eigenstates': 1e-4},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            symmetry='off',
-        )
+            symmetry='off')
         atm.get_potential_energy()
         return atm.calc
 
@@ -498,6 +495,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_lcaosic_innerloop(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(force_complex_dtype=True),
             h=0.22,
             occupations={'name': 'fixed-uniform'},
@@ -505,13 +503,11 @@ class GPWFiles(CachedFilesHandler):
                 localizationtype='PM_PZ',
                 localizationseed=42,
                 functional={'name': 'PZ-SIC', 'scaling_factor': (0.5, 0.5)},
-                localize_every=1,
-            ),
+                localize_every=1),
             convergence={'eigenstates': 1e-4},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            symmetry='off',
-        )
+            symmetry='off')
         atm.get_potential_energy()
         return atm.calc
 
@@ -520,6 +516,7 @@ class GPWFiles(CachedFilesHandler):
         atm = self.h2o_maker(vacuum=3.0)
         calc = self.GPAW(
             mode=LCAO(force_complex_dtype=True),
+            legacy_gpaw=True,
             h=0.24,
             basis='sz(dzp)',
             spinpol=True,
@@ -527,8 +524,7 @@ class GPWFiles(CachedFilesHandler):
             eigensolver='etdm-lcao',
             mixer={'backend': 'no-mixing'},
             occupations={'name': 'fixed-uniform'},
-            convergence={'eigenstates': 1e-4},
-        )
+            convergence={'eigenstates': 1e-4})
         atm.calc = calc
         atm.get_potential_energy()
         atm.calc.set(eigensolver=LCAOETDM(excited_state=True))
@@ -542,10 +538,8 @@ class GPWFiles(CachedFilesHandler):
                 need_init_orbs=False,
                 localizationtype='PM_PZ',
                 localizationseed=42,
-                functional={'name': 'pz-sic', 'scaling_factor': (0.5, 0.5)},
-            ),
-            convergence={'eigenstates': 1e-2},
-        )
+                functional={'name': 'pz-sic', 'scaling_factor': (0.5, 0.5)}),
+            convergence={'eigenstates': 1e-2})
         atm.get_potential_energy()
         return atm.calc
 
@@ -553,6 +547,7 @@ class GPWFiles(CachedFilesHandler):
     def h2o_gmf_lcaosic(self):
         atm = self.h2o_maker(vacuum=3.0)
         calc = self.GPAW(
+            legacy_gpaw=True,
             mode=LCAO(),
             basis='sz(dzp)',
             h=0.24,
@@ -562,8 +557,7 @@ class GPWFiles(CachedFilesHandler):
             mixer={'backend': 'no-mixing'},
             nbands='nao',
             spinpol=True,
-            symmetry='off',
-        )
+            symmetry='off')
         atm.calc = calc
         atm.get_potential_energy()
         atm.calc.set(eigensolver=LCAOETDM(excited_state=True))
@@ -583,18 +577,15 @@ class GPWFiles(CachedFilesHandler):
                     'm': 20,
                     'eps': 5e-3,
                     'remember_sp_order': True,
-                    'sp_order': appr_sp_order,
-                },
+                    'sp_order': appr_sp_order},
                 linesearch_algo={'name': 'max-step'},
                 searchdir_algo={'name': 'LBFGS-P_GMF'},
                 localizationtype='PM',
                 functional={'name': 'PZ-SIC', 'scaling_factor': (0.5, 0.5)},
-                need_init_orbs=False,
-            ),
+                need_init_orbs=False),
             occupations={'name': 'mom',
                          'numbers': f_sn,
-                         'use_fixed_occupations': True},
-        )
+                         'use_fixed_occupations': True})
         atm.get_potential_energy()
         return atm.calc
 
@@ -608,8 +599,7 @@ class GPWFiles(CachedFilesHandler):
             eigensolver=FDPWETDM(converge_unocc=True),
             mixer={'backend': 'no-mixing'},
             occupations={'name': 'fixed-uniform'},
-            convergence={'eigenstates': 1e-4},
-        )
+            convergence={'eigenstates': 1e-4})
         atm.calc = calc
         atm.get_potential_energy()
         atm.calc.set(eigensolver=FDPWETDM(excited_state=True))
@@ -626,10 +616,8 @@ class GPWFiles(CachedFilesHandler):
                 localizationtype='PM',
                 grad_tol_pz_localization=1.0e-2,
                 printinnerloop=False,
-                grad_tol_inner_loop=1.0e-2,
-            ),
-            convergence={'eigenstates': 1e-3, 'density': 1e-3},
-        )
+                grad_tol_inner_loop=1.0e-2),
+            convergence={'eigenstates': 1e-3, 'density': 1e-3})
         atm.get_potential_energy()
         return atm.calc
 
@@ -647,13 +635,11 @@ class GPWFiles(CachedFilesHandler):
                 localizationtype='FB_ER',
                 grad_tol_pz_localization=5.0e-3,
                 maxiter_pz_localization=200,
-                converge_unocc=True,
-            ),
+                converge_unocc=True),
             convergence={'eigenstates': 1e-4},
             mixer={'backend': 'no-mixing'},
             symmetry='off',
-            spinpol=True,
-        )
+            spinpol=True)
         atm.get_potential_energy()
         return atm.calc
 
@@ -669,8 +655,7 @@ class GPWFiles(CachedFilesHandler):
             mixer={'backend': 'no-mixing'},
             occupations={'name': 'fixed-uniform'},
             convergence={'eigenstates': 1e-4},
-            txt=None,
-        )
+            txt=None)
         atm.calc = calc
         atm.get_potential_energy()
         return atm.calc
@@ -682,11 +667,11 @@ class GPWFiles(CachedFilesHandler):
         atoms = Atoms(
             'CO',
             [[0.5 * L, 0.5 * L, 0.5 * L - 0.5 * d],
-             [0.5 * L, 0.5 * L, 0.5 * L + 0.5 * d]],
-        )
+             [0.5 * L, 0.5 * L, 0.5 * L + 0.5 * d]])
         atoms.set_cell([L, L, L])
         atoms.set_pbc(True)
         calc = self.GPAW(
+            legacy_gpaw=False,
             mode='lcao',
             basis='dzp',
             h=0.22,
@@ -694,11 +679,12 @@ class GPWFiles(CachedFilesHandler):
             spinpol=True,
             symmetry='off',
             occupations={'name': 'fixed-uniform'},
-            eigensolver={'name': 'etdm-lcao', 'linesearch_algo': 'max-step'},
+            eigensolver={'name': 'etdm-lcao',
+                         'linesearch_algo': {'name': 'max-step',
+                                             'max_step': 0.2}},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
-        )
+            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8})
         atoms.calc = calc
         atoms.get_potential_energy()
         return atoms.calc
@@ -707,17 +693,19 @@ class GPWFiles(CachedFilesHandler):
     def h2o_mom_do_lcao(self):
         atm = self.h2o_maker(vacuum=4.0)
         atm.calc = self.GPAW(
+            legacy_gpaw=False,
             mode=LCAO(),
             basis='dzp',
             h=0.22,
             occupations={'name': 'fixed-uniform'},
-            eigensolver='etdm-lcao',
+            eigensolver={'name': 'etdm-lcao',
+                         'linesearch_algo': {'name': 'max-step',
+                                             'max_step': 0.2}},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
             symmetry='off',
             spinpol=True,
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
-        )
+            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8})
         atm.get_potential_energy()
         return atm.calc
 
@@ -733,13 +721,11 @@ class GPWFiles(CachedFilesHandler):
                 'energy': np.inf,
                 'eigenstates': np.inf,
                 'density': np.inf,
-                'minimum iterations': 0,
-            },
+                'minimum iterations': 0},
             eigensolver=FDPWETDM(converge_unocc=False),
             mixer={'backend': 'no-mixing'},
             symmetry='off',
-            spinpol=True,
-        )
+            spinpol=True)
         atm.get_potential_energy()
         atm.calc.set(
             eigensolver=FDPWETDM(
@@ -747,9 +733,7 @@ class GPWFiles(CachedFilesHandler):
                 localizationseed=42,
                 localizationtype='KS_PZ',
                 localization_tol=5.0e-2,
-                converge_unocc=False,
-            )
-        )
+                converge_unocc=False))
         atm.get_potential_energy()
         return atm.calc
 
@@ -757,21 +741,18 @@ class GPWFiles(CachedFilesHandler):
     def c2h4_do_lcao(self):
         atoms = Atoms(
             'C2H4',
-            [
-                [6.68748500e-01, 2.00680000e-04, 5.55800000e-05],
-                [-6.68748570e-01, -2.00860000e-04, -5.51500000e-05],
-                [4.48890600e-01, -5.30146300e-01, 9.32670330e-01],
-                [4.48878120e-01, -5.30176640e-01, -9.32674730e-01],
-                [-1.24289513e00, 1.46164400e-02, 9.32559990e-01],
-                [-1.24286000e00, -1.46832100e-02, -9.32554970e-01],
-            ],
-        )
+            [[6.68748500e-01, 2.00680000e-04, 5.55800000e-05],
+             [-6.68748570e-01, -2.00860000e-04, -5.51500000e-05],
+             [4.48890600e-01, -5.30146300e-01, 9.32670330e-01],
+             [4.48878120e-01, -5.30176640e-01, -9.32674730e-01],
+             [-1.24289513e00, 1.46164400e-02, 9.32559990e-01],
+             [-1.24286000e00, -1.46832100e-02, -9.32554970e-01]])
         atoms.center(vacuum=4)
-        eigensolver = LCAOETDM(
-            searchdir_algo={'name': 'l-sr1p'},
-            linesearch_algo={'name': 'max-step'}
-        )
+        eigensolver = {'name': 'etdm-lcao',
+                       'linesearch_algo': {'name': 'max-step',
+                                           'max_step': 0.2}}
         calc = self.GPAW(
+            legacy_gpaw=False,
             mode='lcao',
             basis='dzp',
             h=0.24,
@@ -781,8 +762,9 @@ class GPWFiles(CachedFilesHandler):
             eigensolver=eigensolver,
             mixer={'backend': 'no-mixing'},
             nbands='nao',
-            convergence={'density': 1.0e-4, 'eigenstates': 4.0e-8},
-        )
+            convergence={'energy': 0.0005,
+                         'density': 1.0e-4,
+                         'eigenstates': 4.0e-8})
         atoms.calc = calc
         atoms.get_potential_energy()
         return atoms.calc
@@ -795,6 +777,7 @@ class GPWFiles(CachedFilesHandler):
         atoms.center(vacuum=2.0)
         atoms.set_pbc(False)
         calc = self.GPAW(
+            legacy_gpaw=False,
             mode='lcao',
             basis='sz(dzp)',
             h=0.3,
@@ -803,15 +786,13 @@ class GPWFiles(CachedFilesHandler):
                 'energy': np.inf,
                 'eigenstates': np.inf,
                 'density': np.inf,
-                'minimum iterations': 1,
-            },
+                'minimum iterations': 1},
             eigensolver={'name': 'etdm-lcao'},
             occupations={'name': 'fixed-uniform'},
             mixer={'backend': 'no-mixing'},
             nbands='nao',
             symmetry='off',
-            txt=None,
-        )
+            txt=None)
         atoms.calc = calc
         atoms.get_potential_energy()
         return atoms.calc
@@ -856,15 +837,13 @@ class GPWFiles(CachedFilesHandler):
                 'energy': np.inf,
                 'eigenstates': np.inf,
                 'density': np.inf,
-                'minimum iterations': 1,
-            },
+                'minimum iterations': 1},
             spinpol=False,
             eigensolver=FDPWETDM(converge_unocc=True),
             occupations={'name': 'fixed-uniform'},
             mixer={'backend': 'no-mixing'},
             nbands=2,
-            symmetry='off',
-        )
+            symmetry='off')
         atoms = Atoms('H', positions=[[0, 0, 0]])
         atoms.center(vacuum=5.0)
         atoms.set_pbc(False)
@@ -878,6 +857,7 @@ class GPWFiles(CachedFilesHandler):
         atoms.center(vacuum=2.0)
         atoms.set_pbc(False)
         calc = self.GPAW(
+            legacy_gpaw=True,
             xc='PBE',
             mode='lcao',
             h=0.24,
@@ -897,6 +877,7 @@ class GPWFiles(CachedFilesHandler):
     @gpwfile
     def h_do_gdavid_lcao(self):
         calc = self.GPAW(
+            legacy_gpaw=True,
             xc='PBE',
             mode=LCAO(force_complex_dtype=True),
             h=0.25,
@@ -1185,6 +1166,7 @@ class GPWFiles(CachedFilesHandler):
         co.center(vacuum=4.0)
         co.calc = self.GPAW(
             mode='lcao',
+            convergence={'density': 1e-5},
             txt=self.folder / 'co_lcao.txt')
         co.get_potential_energy()
         return co.calc
@@ -1220,7 +1202,9 @@ class GPWFiles(CachedFilesHandler):
     def c6h12_pw(self):
         pe = self._c2h4()
         pe = pe.repeat((3, 1, 1))
-        pe.calc = self.GPAW(mode='pw', txt=self.folder / 'c6h12_pw.txt')
+        pe.calc = self.GPAW(mode='pw',
+                            txt=self.folder / 'c6h12_pw.txt',
+                            convergence={'density': 1e-6})
         pe.get_potential_energy()
         return pe.calc
 
@@ -1228,7 +1212,8 @@ class GPWFiles(CachedFilesHandler):
     def h2o_lcao(self):
         atoms = molecule('H2O', cell=[8, 8, 8], pbc=1)
         atoms.center()
-        atoms.calc = self.GPAW(mode='lcao', txt=self.folder / 'h2o_lcao.txt')
+        atoms.calc = self.GPAW(mode='lcao', txt=self.folder / 'h2o_lcao.txt',
+                               convergence={'density': 1e-5})
         atoms.get_potential_energy()
         return atoms.calc
 
@@ -1248,8 +1233,7 @@ class GPWFiles(CachedFilesHandler):
             nbands=10,
             h=0.2,
             setups={'O': 'h2o_xas_hch1s'},
-            poissonsolver=FDPoissonSolver(use_charge_center=True),
-        )
+            poissonsolver=FDPoissonSolver(use_charge_center=True))
         H2O.calc = calc
         _ = H2O.get_potential_energy()
         return calc
@@ -1420,8 +1404,7 @@ class GPWFiles(CachedFilesHandler):
         si_nonortho = Atoms(
             [Atom('Si', (0, 0, 0)), Atom('Si', (a / 4, a / 4, a / 4))],
             cell=[(a / 2, a / 2, 0), (a / 2, 0, a / 2), (0, a / 2, a / 2)],
-            pbc=True,
-        )
+            pbc=True)
         # calculation with full symmetry
         calc = self.GPAW(
             mode='fd',
@@ -1431,8 +1414,7 @@ class GPWFiles(CachedFilesHandler):
             kpts=(2, 2, 2),
             occupations=FermiDirac(width=0.05),
             setups={0: setupname},
-            symmetry=sym
-        )
+            symmetry=sym)
         si_nonortho.calc = calc
         _ = si_nonortho.get_potential_energy()
         return calc
@@ -1501,8 +1483,7 @@ class GPWFiles(CachedFilesHandler):
             convergence={'bands': band_cutoff + 1,
                          'density': 1e-8},
             spinpol=spinpol,
-            txt=self.folder / f'sic_pw{tag}.txt'
-        )
+            txt=self.folder / f'sic_pw{tag}.txt')
 
         atoms.get_potential_energy()
         return atoms.calc
@@ -1783,7 +1764,7 @@ class GPWFiles(CachedFilesHandler):
             nbands=50,
             occupations=FermiDirac(0.001),
             parallel={'domain': 1},
-            convergence={'bands': 26},
+            convergence={'bands': 26, 'density': 1e-6},
             kpts={'size': (3, 3, 1), 'gamma': True},
             symmetry=symmetry)
         atoms.get_potential_energy()
@@ -1919,6 +1900,11 @@ class GPWFiles(CachedFilesHandler):
         return self._mos2(symmetry='off')
 
     @gpwfile
+    def mos2_pw_fulldiag(self):
+        calc = self._mos2()
+        return calc.fixed_density(nbands=20)
+
+    @gpwfile
     def mos2_5x5_pw(self):
         calc = self.GPAW(
             mode=PW(180),
@@ -1985,9 +1971,7 @@ class GPWFiles(CachedFilesHandler):
             kpts=kpts,
             occupations=FermiDirac(0.001),
             setups=setups,
-            parallel=dict(domain=1),  # >1 fails on 8 cores
-            # communicator=serial_comm
-        )
+            parallel=dict(domain=1))  # >1 fails on 8 cores
 
         Ni.calc = calc
         Ni.get_potential_energy()
@@ -2069,15 +2053,13 @@ class GPWFiles(CachedFilesHandler):
                    pbc=False)
 
         Tl.calc = GPAW(
-            legacy_gpaw=False,
-            mode={'name': 'pw', 'ecut': 300},
+            mode={'name': 'pw', 'ecut': 300, 'soc': True},
             xc='LDA',
             occupations={'name': 'fermi-dirac', 'width': 0.01},
             symmetry='off',
             convergence={'density': 1e-6},
             parallel={'domain': 1, 'band': 1},
             magmoms=[[0, 0, 0.5]],
-            soc=True,
             communicator=self.comm,
             txt=self.folder / 'Tl_box_pw.txt')
         Tl.get_potential_energy()
@@ -2153,7 +2135,7 @@ class GPWFiles(CachedFilesHandler):
         conv = {'bands': band_cutoff + 1,
                 'density': 1.e-9}
         a = 2.867
-        mm = 2.21
+        mm = 3  # Ensure there are enough empty bands.
         atoms = bulk('Fe', 'bcc', a=a)
         # It is necessary to rattle the atoms to make sure that all tests pass
         # on all machines - see https://gitlab.com/gpaw/gpaw/-/issues/1397
@@ -2603,7 +2585,7 @@ class GPWFiles(CachedFilesHandler):
         """
         Silicon with self-consistent scissors eigensolver
         """
-        shifts = [(0.0, -0.0, 2)]
+        shifts = {0: [0.0, -0.0]}
         atoms = bulk('Si')
         Nk = 2
         calc = self.GPAW(
@@ -2620,6 +2602,31 @@ class GPWFiles(CachedFilesHandler):
         atoms.get_potential_energy()
         return calc
 
+    @gpwfile
+    def li2_pw_lda(self):
+        return self._li2('LDA')
+
+    @gpwfile
+    def li2_pw_hse06(self):
+        return self._li2('HSE06')
+
+    def _li2(self, xc: str):
+        """Chain of Li2 dimers."""
+        L = 2.6
+        a = Atoms('Li2',
+                  [[0, 0, 0], [0.9, 0.9, 0]],
+                  cell=[L, L, 1.4],
+                  pbc=1)
+        a.center()
+        a.calc = GPAW(
+            kpts={'size': (1, 1, 4), 'gamma': True},
+            mode=PW(400),
+            convergence={'density': 1e-7},
+            xc=xc,
+            txt=self.folder / f'li2_pw_{xc.lower()}.txt')
+        a.get_potential_energy()
+        return a.calc
+
 
 # We add Si fixtures with various symmetries to the GPWFiles namespace
 for name, method in si_gpwfiles().items():
@@ -2629,5 +2636,5 @@ for name, method in si_gpwfiles().items():
 if __name__ == '__main__':
     import sys
     name = sys.argv[1]
-    calc = getattr(GPWFiles(Path()), name)()
+    calc = getattr(GPWFiles(Path(), comm=world), name)()
     calc.write(name + '.gpw', mode='all')

@@ -12,6 +12,9 @@ from gpaw.new.pwfd.wave_functions import PWFDWaveFunctions
 from gpaw.new.wave_functions import WaveFunctions
 from gpaw.setup import Setups
 from gpaw.typing import Array2D
+from gpaw.utilities.blas import mmm
+from gpaw.utilities import compiled_with_sl
+from gpaw.new.etdm.tools import gramschmidt_lcao, loewdin_lcao
 
 
 class LCAOWaveFunctions(WaveFunctions, XP):
@@ -57,9 +60,6 @@ class LCAOWaveFunctions(WaveFunctions, XP):
         self.bytes_per_band = (self.array_shape(global_shape=True)[0] *
                                C_nM.data.itemsize)
 
-        # This is for TB-mode (and MYPY):
-        self.V_MM: Matrix
-
         self._L_MM = None
 
     def move(self,
@@ -99,18 +99,36 @@ class LCAOWaveFunctions(WaveFunctions, XP):
 
     @property
     def L_MM(self):
-        if self._L_MM is None:
-            S_MM = self.S_MM.copy()
-            S_MM.invcholesky()
-            if self.ncomponents < 4:
+        if self._L_MM is not None:
+            return self._L_MM
+        S_MM = self.S_MM.copy()
+        S_MM.invcholesky()
+        if self.ncomponents < 4:
+            distribute = (self.domain_comm.size > 1 and
+                          self.xp is np and
+                          compiled_with_sl())
+            if not distribute:
                 self._L_MM = S_MM
             else:
+                # Distribute L_MM over both band and domain comms:
                 M, M = S_MM.shape
-                L_sMsM = Matrix(2 * M, 2 * M, dtype=complex)
-                L_sMsM.data[:] = 0.0
-                L_sMsM.data[:M, :M] = S_MM.data
-                L_sMsM.data[M:, M:] = S_MM.data
-                self._L_MM = L_sMsM
+                # New view into S_MM:
+                S2_MM = S_MM.new(
+                    dist=(self.domain_band_comm,
+                          self.band_comm.size, self.domain_comm.size,
+                          S_MM.dist.br, M),
+                    data=S_MM.data if self.domain_comm.rank == 0 else None)
+                self._L_MM = S_MM.new(
+                    dist=(self.domain_band_comm,
+                          self.domain_band_comm.size, 1))
+                S2_MM.redist(self._L_MM)
+        else:
+            M, M = S_MM.shape
+            L_sMsM = Matrix(2 * M, 2 * M, dtype=complex)
+            L_sMsM.data[:] = 0.0
+            L_sMsM.data[:M, :M] = S_MM.data
+            L_sMsM.data[M:, M:] = S_MM.data
+            self._L_MM = L_sMsM
         return self._L_MM
 
     def _short_string(self, global_shape):
@@ -124,7 +142,7 @@ class LCAOWaveFunctions(WaveFunctions, XP):
     @property
     def _layout(self):
         atomdist = AtomDistribution.from_atom_indices(
-            list(self.P_aMi),
+            list(self.P_aMi.keys()),
             self.domain_comm,
             natoms=len(self.setups))
         return AtomArraysLayout([setup.ni for setup in self.setups],
@@ -141,10 +159,15 @@ class LCAOWaveFunctions(WaveFunctions, XP):
             # C_nM.data in order for us to be able to tell that the
             # data is uninitialized:
             if not isinstance(self.C_nM, Matrix):
-                raise RuntimeError('There are no projections or wavefunctions')
+                raise RuntimeError(
+                    'Can not calculate projections due to '
+                    'wave function collapse!')
 
-            for a, P_Mi in self.P_aMi.items():
-                self._P_ani[a][:] = self.C_nM.data @ P_Mi
+            if self.xp is np:
+                mmm(1.0, self.C_nM.data, 'N', self.P_aMi.data, 'N',
+                    0.0, self._P_ani.data)
+            else:
+                self._P_ani.data[:] = self.C_nM.data @ self.P_aMi.data
 
         return self._P_ani
 
@@ -246,9 +269,21 @@ class LCAOWaveFunctions(WaveFunctions, XP):
         wfs._occ_n = self.occ_n[n1:n2]
         return wfs
 
-    def force_contribution(self, potential: Potential, F_av: Array2D):
+    def collect_bands_and_domain(self,
+                                 n1: int = 0,
+                                 n2: int = 0) -> LCAOWaveFunctions | None:
+        """Collect range of bands to master of band and domain comms."""
+        wfs = self.collect_bands(n1, n2)
+        if wfs is None or self.domain_comm.size == 1:
+            return wfs
+        else:
+            raise NotImplementedError
+
+    def force_contribution(self, potential: Potential) -> Array2D:
         from gpaw.new.lcao.forces import add_force_contributions
+        F_av = np.zeros_like(self.relpos_ac, order='C')
         add_force_contributions(self, potential, F_av)
+        self.domain_band_comm.sum(F_av)
         return F_av
 
     def copy(self) -> LCAOWaveFunctions:
@@ -331,6 +366,8 @@ class LCAOWaveFunctions(WaveFunctions, XP):
                 if n2 > mynbands:
                     n2 = mynbands
                     psit_bR = psit_bR[:n2 - n1]
+                    if grid.dtype != pw.dtype:
+                        psit0_bR = psit0_bR[:n2 - n1]
                 C_bM = self.C_nM.data[n1:n2]
                 psit_bR.data[:] = 0.0
                 self.basis.lcao_to_grid(as_np(C_bM), psit_bR.data, self.q,
@@ -355,10 +392,26 @@ class LCAOWaveFunctions(WaveFunctions, XP):
             psit_sR.fft(out=psit_sG)
         return psit_nsG
 
-    def to_uniform_grid(self, nbands, grid):
-        grid = grid.new(kpt=self.kpt_c, dtype=self.dtype)
+    def to_uniform_grid(self, n1, n2):
+        nbands = n2 - n1
+        grid = self.basis.grid.new(kpt=self.kpt_c, dtype=self.dtype)
         psit_nR = grid.zeros(nbands, self.band_comm)
         mynbands = len(self.C_nM.data)
-        self.basis.lcao_to_grid(self.C_nM.to_xp(np).data,
+        self.basis.lcao_to_grid(self.C_nM.to_xp(np).data[n1:n2],
                                 psit_nR.data[:mynbands], self.q)
         return psit_nR.to_xp(self.xp)
+
+    def orthonormalize(self, work_array_nX=None, type='gramschmidt'):
+        """ Orthonormalize """
+        assert type == 'gramschmidt' or type == 'loewdin'
+        self.orthonormalized = False
+        if type == 'loewdin':
+            self.C_nM.data[:] = loewdin_lcao(self.C_nM.data,
+                                             self.S_MM.data.conj())
+            self.orthonormalized = True
+        elif type == 'gramschmidt':
+            self.C_nM.data[:] = gramschmidt_lcao(self.C_nM.data,
+                                                 self.S_MM.data.conj())
+            self.orthonormalized = True
+
+        self._P_ani = None

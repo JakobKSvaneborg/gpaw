@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+
 from gpaw import KohnShamConvergenceError
 from gpaw.convergence_criteria import (Criterion, check_convergence,
                                        dict2criterion)
@@ -75,19 +76,37 @@ class SCFLoop:
         self.occ_calc.initialize_reference_orbitals()
 
         if self.update_density_and_potential:
-            dens_error = self.mixer.mix(density)
+            if pot_calc.xc.type == 'MGGA':
+                if ibzwfs.has_occs:
+                    density.update_ked(ibzwfs)
+                density.taut_sR.data[density.taut_sR.data < 1e-7] = 1e-7
+                dens_error = self.mixer.mix(density)
+                potential, energies, _ = pot_calc.calculate(
+                    density, ibzwfs, potential.vHt_x)
+            else:
+                dens_error = self.mixer.mix(density)
         else:
             dens_error = 0.0
 
-        for self.niter in itertools.count(start=1):
+        niter0 = 0  # iterations before the current SCF pass
+        for niter in itertools.count(start=1):
+            self.niter = niter - niter0
             eig_error, wfs_error, energies = self.eigensolver.iterate(
                 ibzwfs, density, potential,
                 self.hamiltonian, pot_calc, energies)
+            if self.eigensolver.updates_density_and_potential:
+                # Directopt needs to update the density and potential
+                # at the current step
+                dens_error = self.eigensolver.dens_error
+                density = self.eigensolver.density
+                potential = self.eigensolver.potential
             nelectrons = density.nvalence - density.charge + pot_calc.charge
-            e_band, e_entropy, e_extrapolation = ibzwfs.calculate_occs(
-                self.occ_calc,
-                nelectrons,
-                fix_fermi_level=self.fix_fermi_level)
+            e_band, e_entropy, e_extrapolation = \
+                self.eigensolver.calculate_occs(
+                    ibzwfs,
+                    self.occ_calc,
+                    nelectrons,
+                    fix_fermi_level=self.fix_fermi_level)
 
             if hasattr(self.hamiltonian, 'hybrid_energy_contributions'):
                 ecc, evc, evv, dekin = (
@@ -120,17 +139,20 @@ class SCFLoop:
             if converged:
                 converged = all(
                     ext.post_scf_convergence(
-                        ibzwfs, nelectrons, self.occ_calc, self.mixer, log)
+                        ibzwfs, nelectrons, self.occ_calc, self.mixer,
+                        energies, log)
                     for ext in pot_calc.extensions)
                 if converged:
                     break
+                niter0 = niter  # an extension changed the system: a new pass
 
             if self.niter == maxiter:
                 if wfs_error < inf:
                     raise KohnShamConvergenceError
                 raise TooFewBandsError
 
-            if self.update_density_and_potential:
+            if (self.update_density_and_potential and
+                    not self.eigensolver.updates_density_and_potential):
                 density.update(ibzwfs, ked=pot_calc.xc.type == 'MGGA')
                 dens_error = self.mixer.mix(density)
                 potential, energies, _ = pot_calc.calculate(
@@ -182,18 +204,17 @@ class SCFContext:
         self.poisson_solver = pot_calc.poisson_solver
 
     def _get_workfunctions(self, _):
-        vacuum_level = self.potential.get_vacuum_level()
+        """Work functions (Ha) at the top and bottom of the cell."""
+        top, bottom = self.poisson_solver.vacuum_levels(self.potential)
         (fermi_level,) = self.ibzwfs.fermi_levels
-        wf = vacuum_level - fermi_level
-        delta = self.poisson_solver.dipole_layer_correction()
-        return np.array([wf + delta, wf - delta])
+        return np.array([top - fermi_level, bottom - fermi_level])
 
 
 def create_convergence_criteria(criteria: dict[str, Any]
                                 ) -> dict[str, Criterion]:
     criteria = criteria.copy()
     for k, v in [('energy', 0.0005),        # eV / electron
-                 ('density', 1.0e-4),       # electrons / electron
+                 ('density', 1.0e-6),       # electrons / electron
                  ('eigenstates', 4.0e-8)]:  # eV^2 / electron
         if k not in criteria:
             criteria[k] = v
@@ -285,7 +306,7 @@ def write_iteration(criteria, converged_items, entries, ctx, log):
     if ctx.wfs.nspins == 2 or not ctx.wfs.collinear:
         totmom_v, _ = ctx.dens.calculate_magnetic_moments()
         if ctx.wfs.collinear:
-            line += f'  {totmom_v[2]:+.4f}|'
+            line += f'{totmom_v[2]:+9.4f}|'
         else:
             line += ' {:+.1f},{:+.1f},{:+.1f}|'.format(*totmom_v)
 

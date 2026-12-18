@@ -1,7 +1,7 @@
 .. _summerschool08:
 
 =======================
-CAMd Summer school 2008
+CAMD Summer school 2008
 =======================
 
 Databar
@@ -34,7 +34,7 @@ Notes
 * Printer: gps1-308. Terminal: lp -d gps1-308 filename
 
 * E-mail client:
-  Thunderbird is the default mail client in the databar and configured  
+  Thunderbird is the default mail client in the databar and configured
   with your summer school e-mail (camd0??@student.dtu.dk).
 
 * To open a pdf-file: acroread filename
@@ -59,7 +59,7 @@ number in your userid is odd and school2 if it is even.
 Copying files from gbar to niflheim
 -----------------------------------
 
-You can copy files from the Gbar to niflheim with ``scp``. If you are on 
+You can copy files from the Gbar to niflheim with ``scp``. If you are on
 niflheim::
 
     scp hald.gbar.dtu.dk:path/filename .
@@ -85,7 +85,7 @@ Furthermore you have to set two environment variables by adding the
 following two lines to your ~/.bashrc file::
 
   export SIESTA_PP_PATH=~mvanin/asesiesta
-  export SIESTA_SCRIPT=~mvanin/asesiesta/run_siesta.py  
+  export SIESTA_SCRIPT=~mvanin/asesiesta/run_siesta.py
 
 and source it by typing::
 

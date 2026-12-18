@@ -22,9 +22,11 @@ pytestmark = pytest.mark.skipif(world.size == 1, reason='world.size == 1')
 
 @pytest.mark.response
 @pytest.mark.kspair
-@pytest.mark.parametrize('system,qrel,nblocks', product(generate_system_s(),
-                                                        generate_qrel_q(),
-                                                        generate_nblocks_n()))
+@pytest.mark.parametrize(
+    'system,qrel,nblocks',
+    list(product(generate_system_s(),
+                 generate_qrel_q(),
+                 generate_nblocks_n())))
 def test_parallel_extract_kptdata(in_tmp_dir, gpw_files, mpi,
                                   system, qrel, nblocks):
     """Test that the KohnShamKPointPair data extracted from a serial and a
@@ -42,7 +44,8 @@ def test_parallel_extract_kptdata(in_tmp_dir, gpw_files, mpi,
     assert not serial_gs.is_parallelized()
 
     # Initialize parallel ground state adapter
-    calc = mpi.GPAW(gpw_files[wfs], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files[wfs],
+                    parallel=dict(domain=1, distribute_density=False))
     nbands = response_band_cutoff[wfs]
     parallel_gs = ResponseGroundStateAdapter(calc)
     assert parallel_gs.is_parallelized()

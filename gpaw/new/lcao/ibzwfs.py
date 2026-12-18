@@ -1,11 +1,12 @@
 from math import pi
 
 import numpy as np
+
+from gpaw.core.matrix import MatrixWithNoData
 from gpaw.new.density import Density
 from gpaw.new.ibzwfs import IBZWaveFunctions
 from gpaw.new.pwfd.ibzwfs import PWFDIBZWaveFunctions
 from gpaw.new.pwfd.wave_functions import PWFDWaveFunctions
-from gpaw.core.matrix import MatrixWithNoData
 
 
 class LCAOIBZWaveFunctions(IBZWaveFunctions):
@@ -66,7 +67,7 @@ class LCAOIBZWaveFunctions(IBZWaveFunctions):
             if mode == 'pw':
                 psit_nX = lcaowfs.to_pw_expansion(nbands, pw)
             elif mode == 'fd':
-                psit_nX = lcaowfs.to_uniform_grid(nbands, grid)
+                psit_nX = lcaowfs.to_uniform_grid(0, nbands)
             else:
                 raise ValueError(f'Illegal mode: {mode}')
 

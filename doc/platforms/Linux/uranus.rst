@@ -53,12 +53,12 @@ Set these environment variables in the :file:`.bashrc` file::
 
   if [ -z "${PATH}" ]
   then
-      export PATH=${OMPI}/bin 
+      export PATH=${OMPI}/bin
   else
       export PATH=${OMPI}/bin:${PATH}
   fi
 
-  if [ -z "${LD_LIBRARY_PATH}" ] 
+  if [ -z "${LD_LIBRARY_PATH}" ]
   then
       export LD_LIBRARY_PATH=${OMPI}/lib
   else

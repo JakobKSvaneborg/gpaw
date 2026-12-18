@@ -1,6 +1,6 @@
 r"""Finite difference calculation of changes in potential.
 
-The implementation is based on finite-difference calculations of the the atomic
+The implementation is based on finite-difference calculations of the atomic
 gradients of the effective potential expressed on a real-space grid. The el-ph
 couplings are obtained from LCAO representations of the atomic gradients of the
 effective potential and the electronic states.
@@ -46,12 +46,31 @@ import numpy as np
 from ase import Atoms
 from ase.phonons import Displacement
 
+from gpaw.mpi import MPIComm
 from gpaw.new.ase_interface import ASECalculator
 from gpaw.old.calculator import GPAW as OldGPAW
 from gpaw.utilities import pack_hermitian
 
-dr_version = 1
+dr_version = 2
 # v1: saves natom, supercell, delta
+# v2: also saves indices
+
+
+def check_wrapped_positions(atoms: Atoms) -> None:
+    """Raise if GPAW would wrap an atom into a neighbouring unit cell.
+
+    GPAW wraps scaled positions like
+    ``get_scaled_positions(wrap=True)``, while the supercell orbitals are
+    labelled by the positions as given; both must agree along periodic
+    directions for the Bloch phases to be consistent.
+    """
+    shift_ac = (atoms.get_scaled_positions(wrap=False) -
+                atoms.get_scaled_positions(wrap=True))
+    if np.abs(shift_ac).max(initial=0.0) > 1e-8:
+        raise ValueError(
+            'Atoms must lie inside the unit cell along periodic directions '
+            '(0 <= scaled position < 1).  Use e.g. atoms.set_scaled_'
+            'positions(atoms.get_scaled_positions(wrap=True)).')
 
 
 class DisplacementRunner(Displacement):
@@ -67,10 +86,12 @@ class DisplacementRunner(Displacement):
     def __init__(self,
                  atoms: Atoms,
                  calc: OldGPAW | ASECalculator,
+                 select_atoms: list[str] | list[int] | None = None,
                  supercell: tuple = (1, 1, 1),
                  name: str = 'elph',
                  delta: float = 0.01,
-                 calculate_forces: bool = True) -> None:
+                 calculate_forces: bool = True,
+                 comm: MPIComm | None = None) -> None:
         """Initialize with base class args and kwargs.
 
         Parameters
@@ -90,10 +111,12 @@ class DisplacementRunner(Displacement):
             If true, also calculate and store the forces.
         """
 
+        check_wrapped_positions(atoms)
         # Init base class and make the center cell in the supercell the
         # reference cell
         super().__init__(atoms, calc=calc, supercell=supercell,
-                         name=name, delta=delta, center_refcell=True)
+                         select_atoms=select_atoms, name=name, delta=delta,
+                         center_refcell=True, comm=comm)
         self.calculate_forces = calculate_forces
 
     def calculate(self, atoms_N: Atoms, disp):
@@ -151,7 +174,8 @@ class DisplacementRunner(Displacement):
         with self.cache.lock('info') as handle:
             if handle is not None:
                 info = {'natom': len(self.atoms), 'supercell': self.supercell,
-                        'delta': self.delta, 'dr_version': dr_version}
+                        'indices': self.indices, 'delta': self.delta,
+                        'dr_version': dr_version}
                 handle.save(info)
 
     def run(self) -> None:

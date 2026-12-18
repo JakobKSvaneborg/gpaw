@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
@@ -17,6 +17,7 @@ from gpaw.densities import Densities
 from gpaw.electrostatic_potential import ElectrostaticPotential
 from gpaw.gpu import as_np
 from gpaw.gpu import cupy as cp
+from gpaw.io.plot_atoms import plot_atoms
 from gpaw.mpi import MPIComm
 from gpaw.mpi import broadcast as bcast
 from gpaw.mpi import broadcast_float, receive, send, serial_comm
@@ -35,7 +36,9 @@ from gpaw.utilities import (check_atoms_too_close,
 from gpaw.utilities.timing import simpletimer
 
 if TYPE_CHECKING:
-    from gpaw.dft import Mode, Parameters
+    from gpaw.dft import (XC, Eigensolver, ExtensionInput, KptsType, Mixer,
+                          Mode, MonkhorstPack, Occupations, Parameters,
+                          PoissonSolver, Symmetry)
 
 
 class ReuseWaveFunctionsError(Exception):
@@ -65,36 +68,140 @@ units = {'energy': Ha,
          'magmom': 1.0,
          'magmoms': 1.0,
          'non_collinear_magmom': 1.0,
-         'non_collinear_magmoms': 1.0}
+         'non_collinear_magmoms': 1.0,
+         # SJM specific results
+         'excess_electrons': 1.0,
+         'electrode_potential': Ha}
 
 
-class DFTCalculation:
-    def __init__(self,
-                 atoms: Atoms,
-                 ibzwfs: IBZWaveFunctions,
-                 density: Density,
-                 potential: Potential,
-                 setups: Setups,
-                 scf_loop: SCFLoop,
-                 pot_calc,
-                 log: Logger,
-                 params: Parameters,
-                 energies: DFTEnergies | None = None):
-        self.atoms = atoms
-        self.ibzwfs = ibzwfs
-        self.density = density
-        self.potential = potential
-        self.setups = setups
-        self.scf_loop = scf_loop
-        self.pot_calc = pot_calc
-        self.log = log
-        self.comm = log.comm
-        self.params = params
+class DFT:
+    def __init__(
+        self,
+        atoms: Atoms,
+        *,
+        mode: str | dict | Mode,
+        basis: str | dict[str | int | None, str] | None = None,
+        charge: float | None = None,
+        convergence: dict | None = None,
+        eigensolver: str | dict | Eigensolver | None = None,
+        experimental: dict | None = None,
+        extensions: Sequence[ExtensionInput] | None = None,
+        gpts: Sequence[int] | None = None,
+        h: float | None = None,
+        hund: bool | None = None,
+        interpolation: int | None = None,
+        kpts: KptsType | MonkhorstPack | None = None,
+        magmoms: Sequence[float] | Sequence[Sequence[float]] | None = None,
+        maxiter: int | None = None,
+        mixer: dict | Mixer | None = None,
+        nbands: int | str | None = None,
+        occupations: dict | Occupations | None = None,
+        parallel: dict | None = None,
+        poissonsolver: dict | PoissonSolver | None = None,
+        random: bool | None = None,
+        setups: str | dict | None = None,
+        soc: bool | None = None,
+        spinpol: bool | None = None,
+        symmetry: str | dict | Symmetry | None = None,
+        xc: str | dict | XC | None = None,
+        txt: str | Path | IO[str] | Logger | None = '-',
+        communicator: MPIComm | None = None,
+        converge=True,
+        _components: tuple[IBZWaveFunctions, Density, Potential,
+                           Setups, SCFLoop, Any, Any,
+                           Parameters, Any] | None = None,
+        _parameters=None):
+        """Create a DFT object.
 
+        See :class:`gpaw.dft.Parameters` for the complete list of parameters.
+
+        Parameters
+        ==========
+        atoms:
+            ASE-Atoms object.
+        txt:
+            Text log-file.  Use ``None`` for no logging and ``'-'`` for using
+            standard out.
+        communicator:
+            MPI-communicator.  Default is to use ``gpaw.mpi.world``.
+
+        """
+        from gpaw.dft import PARAMETER_NAMES, Parameters
+
+        self.atoms = atoms.copy()
+
+        if _components is None:
+            if _parameters is None:
+                kwargs = {k: v for k, v in locals().items()
+                          if k in PARAMETER_NAMES}
+                params = Parameters(**kwargs)
+            else:
+                params = _parameters
+            _components = params.create_dft_calculation_components(
+                self.atoms, communicator, txt)
+
+        (self.ibzwfs, self.density, self.potential,
+         self.setups, self.scf_loop, self.pot_calc,
+         self.log, self.params, energies) = _components
+
+        self.comm = self.ibzwfs.comm
         self.results: dict[str, Any] = {}
         self.relpos_ac = self.pot_calc.relpos_ac
         self.energies = energies or DFTEnergies()
         self.forces_have_been_printed = False
+        self.force_calculation_time = 0.0
+        self._initialize_occupation_calculator()
+
+        if converge:
+            self.converge()
+
+    def _initialize_occupation_calculator(self):
+        self.scf_loop.occ_calc.initialize(self)
+        self._update_occupation_parameters()
+
+    def _update_occupation_parameters(self):
+        """Keep stored MOM settings consistent with the calculator."""
+        occ_calc = self.scf_loop.occ_calc
+        if occ_calc.name == 'mom':
+            from gpaw.dft import Occupations
+
+            self.params.occupations = Occupations(occ_calc.todict())
+
+    @classmethod
+    def from_parameters(cls,
+                        atoms: Atoms,
+                        params: Parameters,
+                        comm,
+                        log: Logger | str | None = None,
+                        converge=True):
+        return cls(
+            atoms,
+            mode='',
+            communicator=comm,
+            txt=log,
+            converge=converge,
+            _parameters=params)
+
+    @classmethod
+    def from_components(cls,
+                        atoms: Atoms,
+                        ibzwfs: IBZWaveFunctions,
+                        density: Density,
+                        potential: Potential,
+                        setups: Setups,
+                        scf_loop: SCFLoop,
+                        pot_calc,
+                        log: Logger,
+                        params: Parameters,
+                        energies: DFTEnergies | None = None,
+                        converge=True):
+        return cls(
+            atoms,
+            mode='',
+            _components=(ibzwfs, density, potential,
+                         setups, scf_loop, pot_calc,
+                         log, params, energies),
+            converge=converge)
 
     def __getattr__(self, name):
         matches = [ext
@@ -103,56 +210,6 @@ class DFTCalculation:
         if len(matches) != 1:
             raise AttributeError
         return matches[0]
-
-    @classmethod
-    def from_parameters(cls,
-                        atoms: Atoms,
-                        params: Parameters,
-                        comm: MPIComm,
-                        log=None) -> DFTCalculation:
-        """Create DFTCalculation object from parameters and atoms."""
-        check_atoms_too_close(atoms)
-        check_atoms_too_close_to_boundary(atoms)
-
-        if not isinstance(log, Logger):
-            log = Logger(log, comm)
-
-        builder = params.dft_component_builder(atoms, log=log, comm=comm)
-
-        basis_set = builder.create_basis_set()
-
-        # The SCF-loop has a Hamiltonian that has an fft-plan that is
-        # cached for later use, so best to create the SCF-loop first
-        # FIX this!
-        scf_loop = builder.create_scf_loop()
-
-        pot_calc = builder.create_potential_calculator()
-
-        density = builder.density_from_superposition(basis_set)
-        if len(atoms) == 0:
-            density.nt_sR.data[:] = 1.0
-        density.normalize(pot_calc.charge)
-
-        potential, energies, _ = pot_calc.calculate_without_orbitals(
-            density, kpt_band_comm=builder.communicators['D'])
-        ibzwfs = builder.create_ibz_wave_functions(
-            basis_set, potential)
-
-        if ibzwfs._wfs_u[0].has_eigs:
-            nelectrons = density.nvalence - density.charge + pot_calc.charge
-            ibzwfs.calculate_occs(scf_loop.occ_calc, nelectrons)
-
-        write_atoms(atoms, builder.initial_magmom_av, builder.grid, log)
-        ibzwfs.summary(log)
-        log(density)
-        log(potential)
-        log(builder.setups)
-        log(scf_loop)
-        log(pot_calc)
-
-        return cls(atoms, ibzwfs, density, potential,
-                   builder.setups, scf_loop, pot_calc, log,
-                   params=params, energies=energies)
 
     def ase_calculator(self):
         """Create ASE-compatible GPAW calculator.
@@ -163,28 +220,32 @@ class DFTCalculation:
                              dft=self,
                              atoms=self.atoms)
 
-    def move_atoms(self, atoms) -> DFTCalculation:
+    def move_atoms(self, atoms) -> DFT:
         check_atoms_too_close(atoms)
 
         self.atoms = atoms
         self.relpos_ac = np.ascontiguousarray(atoms.get_scaled_positions())
         self.comm.broadcast(self.relpos_ac, 0)
 
-        atomdist = self.density.D_asii.layout.atomdist
+        atomdist = self.density.atomdist
         grid = self.density.nt_sR.desc
         rank_a = grid.ranks_from_fractional_positions(self.relpos_ac)
         atomdist = AtomDistribution(rank_a, atomdist.comm)
+        wf_grid = self.potential.vt_sR.desc
+        if wf_grid.comm.size != grid.comm.size:
+            rank_a = wf_grid.ranks_from_fractional_positions(self.relpos_ac)
+            wf_atomdist = AtomDistribution(rank_a, wf_grid.comm)
+        else:
+            wf_atomdist = atomdist
 
-        self.pot_calc.move(self.relpos_ac, atomdist)
-        self.ibzwfs.move(self.relpos_ac, atomdist)
+        self.pot_calc.move(self.relpos_ac, atomdist, wf_atomdist)
+        self.ibzwfs.move(self.relpos_ac, wf_atomdist)
         self.density.move(self.relpos_ac, atomdist)
         if self.ibzwfs.has_wave_functions():
             self.density.update(self.ibzwfs)
-        self.potential.move(atomdist)
+        self.potential.move(wf_atomdist)
         self.scf_loop.hamiltonian.move(self.relpos_ac)
-        if self.params.experimental.get('paw_corr_mixer', False):
-            for basemixer in self.scf_loop.mixer.basemixers:
-                basemixer.dotprod.atomdist = atomdist
+        self.scf_loop.mixer.move(self.relpos_ac, atomdist)
 
         self.potential, self.energies, _ = self.pot_calc.calculate(
             self.density, self.ibzwfs, self.potential.vHt_x)
@@ -196,7 +257,7 @@ class DFTCalculation:
 
         self.results = {}
         self.forces_have_been_printed = False
-
+        self.force_calculation_time = 0.0
         return self
 
     @trace
@@ -225,6 +286,8 @@ class DFTCalculation:
             self.potential = ctx.potential
             yield ctx
 
+        self._update_occupation_parameters()
+
     @trace
     def converge(self,
                  maxiter=None,
@@ -249,6 +312,9 @@ class DFTCalculation:
         self.log('Energy contributions relative to reference atoms:',
                  f'(reference = {self.setups.Eref * Ha:.6f})\n')
         self.energies.summary(self.log)
+
+        for ext in self.pot_calc.extensions:
+            ext.post_converged(self)
 
         return self.results['energy'] * units['energy']
 
@@ -285,8 +351,6 @@ class DFTCalculation:
     def calculate_forces(self):
         """Calculate atomic forces in eV / Angstrom."""
 
-        forcetimer = simpletimer()
-
         if 'forces' not in self.results:
             self._calculate_forces()
 
@@ -303,18 +367,24 @@ class DFTCalculation:
             comments=[f'{setup.symbol:2} {a:3}'
                       for a, setup in enumerate(self.setups)])
 
-        self.log(f'\nForce computation time: {forcetimer():.3f}  # s')
+        self.log(f'\nForce computation time: '
+                 f'{self.force_calculation_time:.3f}  # s')
         self.log.fd.flush()
 
         return F_av
 
     def _calculate_forces(self):
+        forcetimer = simpletimer()
+
         xc = self.pot_calc.xc
         assert not hasattr(xc.xc, 'setup_force_corrections')
+
+        domain_comm = self.density.comm
 
         # Force from projector functions (and basis set, hybrids):
         F_av = self.ibzwfs.forces(self.potential, self.scf_loop.hamiltonian,
                                   self.density.D_asii)
+        F_av *= 1.0 / domain_comm.size
 
         if xc.name == 'QNA':
             getattr(xc.xc, 'add_forces', lambda F_av: None)(F_av)  # QNA
@@ -344,7 +414,6 @@ class DFTCalculation:
 
         F_av = as_np(F_av)
 
-        domain_comm = Q_aL.layout.atomdist.comm
         domain_comm.sum(F_av)
 
         # Force from extensions (only from rank 0)
@@ -353,6 +422,8 @@ class DFTCalculation:
         F_av = self.ibzwfs.ibz.symmetries.symmetrize_forces(F_av)
         self.comm.broadcast(F_av, 0)
         self.results['forces'] = F_av
+
+        self.force_calculation_time += forcetimer()
 
         return F_av
 
@@ -382,7 +453,7 @@ class DFTCalculation:
         if not np.isnan(vacuum_level):
             self.log(f'vacuum-level: {vacuum_level:.3f}  # V')
             try:
-                wf1, wf2 = self.workfunctions(_vacuum_level=vacuum_level)
+                wf1, wf2 = self.workfunctions()
             except NonsenseError:
                 pass
             else:
@@ -390,20 +461,21 @@ class DFTCalculation:
                     f'Workfunctions: {wf1:.3f}, {wf2:.3f} eV (top, bottom)')
         self.log.fd.flush()
 
-    def workfunctions(self,
-                      *, _vacuum_level=None) -> tuple[float, float]:
-        if _vacuum_level is None:
-            _vacuum_level = self.potential.get_vacuum_level()
-        if np.isnan(_vacuum_level):
-            raise NonsenseError('No vacuum')
+    def workfunctions(self) -> tuple[float, float]:
+        """Work functions (eV) at the top and bottom of the cell.
+
+        Needs a dipole correction; the vacuum levels come from the Poisson
+        solver (see PoissonSolver.vacuum_levels()).
+        """
         try:
-            correction = self.pot_calc.poisson_solver.dipole_layer_correction()
+            top, bottom = self.pot_calc.poisson_solver.vacuum_levels(
+                self.potential)
         except NotImplementedError:
             raise NonsenseError('No dipole layer')
-        correction *= Ha
-        fermi_level = self.ibzwfs.fermi_level * Ha
-        wf = _vacuum_level - fermi_level
-        return wf - correction, wf + correction
+        if np.isnan(top):
+            raise NonsenseError('No vacuum')
+        fermi_level = self.ibzwfs.fermi_level
+        return (top - fermi_level) * Ha, (bottom - fermi_level) * Ha
 
     def vacuum_level(self) -> float:
         return self.potential.get_vacuum_level()
@@ -443,7 +515,7 @@ class DFTCalculation:
             wfs = wfs.collect_bands(n1, n2)
             if wfs is not None:
                 basis = getattr(self.scf_loop.hamiltonian, 'basis', None)
-                grid = self.density.nt_sR.desc
+                grid = self.potential.vt_sR.desc
                 if collinear:
                     wfs = wfs.to_uniform_grid_wave_functions(grid, basis)
                     psit_nR = wfs.psit_nX
@@ -473,9 +545,9 @@ class DFTCalculation:
             return None
         return psit_nR.scaled(cell=Bohr, values=Bohr**-1.5)
 
-    def gather(self, txt='-') -> DFTCalculation | None:
-        """Gather calculation data from DFTCalculation object
-           on master and return new DFTCalculation
+    def gather(self, txt='-') -> DFT | None:
+        """Gather calculation data from DFT object
+           on master and return new DFT object
            (only on master, None everywhere else)."""
 
         atoms = self.atoms
@@ -523,14 +595,15 @@ class DFTCalculation:
             builder.get_pseudo_core_densities(),
             builder.get_pseudo_core_ked())
 
-        dft = DFTCalculation(
+        dft = DFT.from_components(
             atoms, ibzwfs, density, potential,
             builder.setups,
             builder.create_scf_loop(),
             builder.create_potential_calculator(),
             builder.log,
             params=params,
-            energies=self.energies)
+            energies=self.energies,
+            converge=False)
 
         dft.results = self.results.copy()
         return dft
@@ -541,8 +614,10 @@ class DFTCalculation:
                eigensolver=None,
                mixer=None,
                occupations=None,
-               convergence=None) -> None:
+               convergence=None,
+               txt=None) -> None:
         from gpaw.dft import XC, Eigensolver, Mixer, Occupations
+        from gpaw.new.logger import Logger
 
         # build kwargs
         allargs = {'xc': xc, 'eigensolver': eigensolver,
@@ -551,7 +626,10 @@ class DFTCalculation:
         kwargs = {key: val for key, val in allargs.items() if val is not None}
 
         atoms = self.atoms
+        self._update_occupation_parameters()
         params = self.params
+        if txt is not None:
+            self.log = Logger(txt, comm=self.comm)
         log = self.log
 
         prop_update = {'xc': XC.from_param,
@@ -574,9 +652,16 @@ class DFTCalculation:
         builder = params.dft_component_builder(atoms, log=log,
                                                comm=self.comm)
 
+        from gpaw.new.lcao.builder import LCAODFTComponentsBuilder
+        if isinstance(builder, LCAODFTComponentsBuilder):
+            # Share the wave functions' basis so that moving the atoms
+            # updates the Hamiltonian too
+            builder.basis = next(iter(self.ibzwfs)).basis
         scf_loop = builder.create_scf_loop()
         pot_calc = builder.create_potential_calculator()
         xcfunc_n = pot_calc.xc
+        scf_loop.update_density_and_potential = \
+            self.scf_loop.update_density_and_potential
 
         # checks compatibility
         if 'xc' in kwargs:
@@ -586,6 +671,7 @@ class DFTCalculation:
 
         self.scf_loop = scf_loop
         self.pot_calc = pot_calc
+        self._initialize_occupation_calculator()
 
         if 'occupations' in kwargs:
             dens = self.density
@@ -613,8 +699,8 @@ class DFTCalculation:
     def new(self,
             atoms: Atoms,
             params: Parameters,
-            log=None) -> DFTCalculation:
-        """Create new DFTCalculation object."""
+            log=None) -> DFT:
+        """Create new DFT object."""
         if params.mode.name != 'pw':
             raise ReuseWaveFunctionsError
 
@@ -627,6 +713,9 @@ class DFTCalculation:
 
         builder = params.dft_component_builder(atoms, log=log,
                                                comm=self.comm)
+
+        if builder.distribute_density != self.pot_calc.distribute_density:
+            raise ReuseWaveFunctionsError
 
         kpt_kc = builder.ibz.kpt_kc
         old_kpt_kc = ibzwfs.ibz.kpt_kc
@@ -650,7 +739,7 @@ class DFTCalculation:
         # Not quite sure it is needed???
         # At the moment we skip it on GPU's because it doesn't
         # work!
-        if density.nt_sR.xp is np:
+        if density.nt_sR.xp is np and not builder.distribute_density:
             ibzwfs.kpt_band_comm.broadcast(density.nt_sR.data, 0)
 
         potential, energies, _ = pot_calc.calculate(density)
@@ -663,7 +752,7 @@ class DFTCalculation:
             return wfs.morph(
                 builder.wf_desc,
                 builder.relpos_ac,
-                builder.atomdist)
+                builder.wf_atomdist)
 
         ibzwfs = ibzwfs.create(
             ibz=builder.ibz,
@@ -681,10 +770,11 @@ class DFTCalculation:
         log(scf_loop)
         log(pot_calc)
 
-        return DFTCalculation(
+        return DFT.from_components(
             atoms, ibzwfs, density, potential,
             builder.setups, scf_loop, pot_calc, log,
-            params=params, energies=energies)
+            params=params, energies=energies,
+            converge=False)
 
     def change_mode(self,
                     mode: str | dict | Mode,
@@ -698,11 +788,15 @@ class DFTCalculation:
         from gpaw.new.lcao.ibzwfs import LCAOIBZWaveFunctions
         if not isinstance(self.ibzwfs, LCAOIBZWaveFunctions):
             raise ValueError
+        self._update_occupation_parameters()
         self.params.mode = Mode.from_param(mode)
+        self.params.parallel['distribute_density'] = \
+            self.pot_calc.distribute_density
         builder = self.params.dft_component_builder(
             self.atoms, log=self.log, comm=self.comm)
         self.scf_loop = builder.create_scf_loop()
         self.pot_calc = builder.create_potential_calculator()
+
         if builder.mode == 'pw':
             self.density.nct_aX = builder.get_pseudo_core_densities()
             self.density.tauct_aX = builder.get_pseudo_core_ked()
@@ -710,7 +804,8 @@ class DFTCalculation:
                                             builder.interpolation_desc)
             self.density.normalize(self.pot_calc.charge)
             if self.density.nt_sR.xp is np:
-                self.ibzwfs.kpt_band_comm.broadcast(self.density.nt_sR.data, 0)
+                self.pot_calc.domain_complementary_comm.broadcast(
+                    self.density.nt_sR.data, 0)
             self.potential, self.energies, _ = self.pot_calc.calculate(
                 self.density)
 
@@ -719,6 +814,7 @@ class DFTCalculation:
             grid=builder.grid,
             pw=builder.wf_desc,
             nbands=nbands)
+        self._initialize_occupation_calculator()
 
         self.results = {}
 
@@ -762,7 +858,7 @@ class DFTCalculation:
                       force_complex_dtype: bool = False,
                       object_hooks: dict[str,
                                          Callable[[dict], Any]] | None = None
-                      ) -> DFTCalculation:
+                      ) -> DFT:
 
         (atoms,
          dft,
@@ -781,7 +877,7 @@ class DFTCalculation:
 
     @property
     def state(self):
-        warnings.warn('Use of deprecated DFTCalculation.state attribute. '
+        warnings.warn('Use of deprecated DFT.state attribute. '
                       'Use ibzwfs, density and potential attributes instead.')
         return self.get_state()
 
@@ -790,6 +886,7 @@ def write_atoms(atoms: Atoms,
                 magmom_av: Array2D,
                 grid: UGDesc,
                 log) -> None:
+    log(plot_atoms(atoms))
     symbols = atoms.get_chemical_symbols()
     rows = []
     for a, (x, y, z) in enumerate(atoms.positions):

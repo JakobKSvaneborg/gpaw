@@ -31,9 +31,9 @@ to install them ourselves::
   cd $GPAW_SETUP_SOURCE
   wget https://wiki.fysik.dtu.dk/gpaw-files/gpaw-setups-0.9.11271.tar.gz
   tar xzf gpaw-setups-0.9.11271.tar.gz
-  
+
 Let gpaw know about the setups::
-  
+
   export GPAW_SETUP_PATH=$GPAW_SETUP_SOURCE/gpaw-setups-0.9.11271
 
 Using the module environment
@@ -45,7 +45,7 @@ It is very handy to add our installation to the module environment::
   mkdir -p modulefiles/gpaw-setups
   cd modulefiles/gpaw-setups
   echo -e "#%Module1.0\nprepend-path       GPAW_SETUP_PATH    $GPAW_SETUP_SOURCE/gpaw-setups-0.9.11271" > 0.9.11271
-  
+
 We need to let the system know about our modules
 (add this command to ``~/.profile`` or ``~/.bashrc`` to execute automatically)::
 
@@ -58,7 +58,7 @@ such that we also see them with::
 Building from trunk
 ===================
 
-In case that you need a newer version than is installed, you might want 
+In case that you need a newer version than is installed, you might want
 to install gpaw yourself.
 
 We first get ASE trunk::
@@ -128,7 +128,7 @@ We add this also to the module environment::
   cd
   mkdir -p modulefiles/gpaw
   cd modulefiles/gpaw
-  
+
 and the module file  :file:`trunk` should read::
 
   #%Module1.0
@@ -154,5 +154,5 @@ Job scripts can be written using::
   gpaw-runscript -h
 
 and the jobs submitted as::
-    
+
   sbatch run.jureca

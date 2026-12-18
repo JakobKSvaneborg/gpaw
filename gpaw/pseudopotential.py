@@ -167,7 +167,7 @@ def generate_basis_functions(ppdata):
                    setups={ppdata.symbol: ppdata},
                    maxiter=60,
                    txt=None)
-    basis = apaw.extract_basis_functions(ppdata.n_j, ppdata.l_j)
+    basis = apaw.extract_basis_functions(ppdata.n_j, ppdata.l_orb_J)
     return basis
 
 
@@ -271,8 +271,7 @@ class PseudoPotential(BaseSetup):
         r, l_comp, g_comp = data.get_compensation_charge_functions()
         assert l_comp == [0]  # Presumably only spherical charges
         self.ghat_l = [
-            Spline.from_data(l, r[-1], g) for l, g in zip(l_comp, g_comp)
-        ]
+            Spline.from_data(l, r[-1], g) for l, g in zip(l_comp, g_comp)]
         self.rcgauss = data.rcgauss
 
         # accuracy is rather sensitive to this

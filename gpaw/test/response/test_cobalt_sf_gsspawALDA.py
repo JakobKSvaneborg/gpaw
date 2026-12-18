@@ -32,7 +32,8 @@ def test_response_cobalt_sf_gsspawALDA(in_tmp_dir, gpw_files, mpi):
 
     # Read ground state data
     context = ResponseContext(txt='cobalt_susceptibility.txt', comm=mpi.comm)
-    calc = mpi.GPAW(gpw_files['co_pw'], parallel=dict(domain=1))
+    calc = mpi.GPAW(gpw_files['co_pw'],
+                    parallel=dict(domain=1, distribute_density=False))
     nbands = response_band_cutoff['co_pw']
     gs = ResponseGroundStateAdapter(calc)
 
@@ -95,6 +96,7 @@ def test_response_cobalt_sf_gsspawALDA(in_tmp_dir, gpw_files, mpi):
         #                  lambd=refi_scaling.lambd, nmodes=nmodes)
 
     context.write_timer()
+    mpi.comm.barrier()  # make sure csv-files have been written
 
     # Compare scaling coefficient to reference
     assert base_scaling.lambd == pytest.approx(1.0541, abs=0.001)

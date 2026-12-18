@@ -4,7 +4,8 @@ from __future__ import annotations
 import numpy as np
 from ase.units import Bohr
 
-from gpaw.new.ase_interface import GPAW, ASECalculator
+from gpaw import GPAW
+from gpaw.new.ase_interface import ASECalculator
 from gpaw.new.lcao.wave_functions import LCAOWaveFunctions
 from gpaw.new.pwfd.wave_functions import PWFDWaveFunctions
 
@@ -21,7 +22,7 @@ def dipole_matrix_elements(*args, **kwargs):
 
 def dipole_matrix_elements_from_calc(calc: ASECalculator,
                                      n1: int,
-                                     n2: int,
+                                     n2: int
                                      ) -> np.ndarray:
     """Calculate dipole matrix-elements (units: eÅ).
 

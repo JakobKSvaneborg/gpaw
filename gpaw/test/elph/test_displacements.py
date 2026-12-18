@@ -10,12 +10,12 @@ from ase.build import bulk
 from ase.utils.filecache import MultiFileJSONCache
 
 from gpaw import GPAW
-from gpaw.elph import DisplacementRunner
-from gpaw.mpi import world
+from gpaw.elph import DisplacementRunner, Supercell
+from gpaw.elph.displacements import check_wrapped_positions
 
 
 @pytest.mark.elph
-def test_displacements(in_tmp_dir):
+def test_displacements(in_tmp_dir, comm):
     # 2 atoms with one 1 valence electron each
     atoms = bulk('Li', crystalstructure='bcc', a=3.51, cubic=True)
     assert len(atoms) == 2
@@ -28,18 +28,19 @@ def test_displacements(in_tmp_dir):
                 # symmetry={'point_group': False},
                 # parallel={'sl_auto': True, 'augment_grids':True,
                 #          'band': 1, 'kpt': 1, 'domain': 4 },
+                communicator=comm,
                 txt='elph_displacements.txt')
     atoms.calc = calc
 
     elph = DisplacementRunner(atoms=atoms, calc=atoms.calc,
                               supercell=(1, 1, 1), name='elph',
-                              calculate_forces=False)
+                              calculate_forces=False, comm=comm)
     elph.indices = []
     elph.run()
     del elph
 
     # read stuff back
-    if world.rank == 0:
+    if comm.rank == 0:
         cache = MultiFileJSONCache('elph')
         info = cache['info']
         assert info['supercell'] == [1, 1, 1]
@@ -61,3 +62,23 @@ def test_displacements(in_tmp_dir):
         assert dH_p.shape == (15,)
         assert pytest.approx(np.min(dH_p), abs=1e-6) == -0.2249569
         assert pytest.approx(np.max(dH_p), abs=1e-6) == 0.0335627
+
+
+@pytest.mark.elph
+def test_wrapped_positions():
+    atoms = bulk('Li', crystalstructure='bcc', a=3.51, cubic=True)
+    check_wrapped_positions(atoms)
+    for shift_c in [(1.0, 0, 0), (-1e-10 - 0.5, 0, 0), (0, 0, -1.0)]:
+        bad = atoms.copy()
+        bad.positions[1] += np.dot(shift_c, bad.cell)
+        with pytest.raises(ValueError, match='inside the unit cell'):
+            check_wrapped_positions(bad)
+        with pytest.raises(ValueError, match='inside the unit cell'):
+            Supercell(bad)
+        with pytest.raises(ValueError, match='inside the unit cell'):
+            DisplacementRunner(bad, calc=None)
+    # Non-periodic directions are not checked
+    mol = atoms.copy()
+    mol.pbc = (True, True, False)
+    mol.positions[1, 2] += mol.cell[2, 2]
+    check_wrapped_positions(mol)

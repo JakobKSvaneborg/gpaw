@@ -87,7 +87,7 @@ with the following `pbs_submitfile
   ###PBS -l walltime=00:10:00
   ###PBS -l pmem=1900mb # default
   ###PBS -l pvmem=2000mb # default
-  
+
   cd $PBS_O_WORKDIR
   module add openmpi/1.2.6/gcc
 

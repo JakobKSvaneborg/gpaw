@@ -2,7 +2,7 @@ import numpy as np
 
 import gpaw
 import gpaw.cgpaw as cgpaw
-from gpaw.mpi import have_mpi, normalize_communicator
+from gpaw.mpi import normalize_communicator, world
 from gpaw.utilities import compiled_with_libvdwxc
 from gpaw.utilities.grid_redistribute import Domains, general_redistribute
 from gpaw.utilities.timing import nulltimer
@@ -14,11 +14,11 @@ from gpaw.xc.mgga import MGGA
 
 
 def libvdwxc_has_mpi():
-    return have_mpi and cgpaw.libvdwxc_has('mpi')
+    return world.backend != 'serial' and cgpaw.libvdwxc_has('mpi')
 
 
 def libvdwxc_has_pfft():
-    return have_mpi and cgpaw.libvdwxc_has('pfft')
+    return world.backend != 'serial' and cgpaw.libvdwxc_has('pfft')
 
 
 def libvdwxc_has_spin():
@@ -102,7 +102,7 @@ class LibVDWXC:
                 mode = 'serial'
         assert mode in ['serial', 'mpi', 'pfft']
 
-        if mode != 'serial' and not have_mpi:
+        if mode != 'serial' and comm.backend == 'serial':
             raise ImportError('MPI not available for libvdwxc-%s '
                               'because GPAW is serial' % mode)
 
@@ -497,8 +497,7 @@ class VDWXC(XCFunctional):
         assert self.libvdwxc is not None
 
         stress0_vv = self.semilocal_xc.stress_tensor_contribution(
-            n_sg, skip_sum=skip_sum
-        )
+            n_sg, skip_sum=skip_sum)
 
         sigma_xg, dedsigma_xg, gradn_svg = gga_vars(self.gd, self.grad_v, n_sg)
         n_sg[:] = np.abs(n_sg)  # XXXX What to do about this?
@@ -804,8 +803,7 @@ def test_selfconsistent(world):
         calc = GPAW(mode='lcao',
                     xc=xc,
                     setups='sg15',
-                    txt='gpaw.%s.txt' % str(xc)  # .kernel.name
-                    )
+                    txt='gpaw.%s.txt' % str(xc))  # .kernel.name
         system.calc = calc
         return system.get_potential_energy()
 

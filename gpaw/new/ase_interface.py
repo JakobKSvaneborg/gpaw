@@ -11,11 +11,12 @@ from ase.units import Ha
 
 from gpaw import __version__
 from gpaw.core import UGArray
-from gpaw.dft import GPAW as AnyGPAW, Parameters
+from gpaw.dft import GPAW as AnyGPAW
+from gpaw.dft import Parameters
 from gpaw.dos import DOSCalculator
 from gpaw.mpi import broadcast, synchronize_atoms
 from gpaw.new import Timer, trace
-from gpaw.new.calculation import (CalculationModeError, DFTCalculation,
+from gpaw.new.calculation import (DFT, CalculationModeError,
                                   ReuseWaveFunctionsError, units)
 from gpaw.new.gpw import GPWFlags, write_gpw
 from gpaw.new.logger import Logger
@@ -27,11 +28,12 @@ from gpaw.utilities import pack_density
 from gpaw.utilities.memory import maxrss
 from gpaw.utilities.timing import simpletimer
 
-
 LOGO = '  __  _  _\n | _ |_)|_||  |\n |__||  | ||/\\| - {version}\n'
 
 
 def GPAW(*args, **kwargs):
+    warnings.warn('Please use "from gpaw import GPAW"',
+                  DeprecationWarning)
     return AnyGPAW(*args, legacy_gpaw=False, **kwargs)
 
 
@@ -82,7 +84,7 @@ class ASECalculator:
                  params: Parameters,
                  *,
                  log: Logger,
-                 dft: DFTCalculation | None = None,
+                 dft: DFT | None = None,
                  atoms: Atoms | None = None):
         self.params = params
         self.log = log
@@ -95,7 +97,7 @@ class ASECalculator:
         self._wfs_dft = -1, -1
 
     @property
-    def dft(self) -> DFTCalculation:
+    def dft(self) -> DFT:
         if self._dft is None:
             raise AttributeError
         return self._dft
@@ -166,7 +168,8 @@ class ASECalculator:
 
         if not self.dft.ibzwfs.has_wave_functions():
             # We have started from a gpw-file without wave functions
-            self.create_new_calculation(atoms)
+            if self.dft.params.mode.name != 'lcao':
+                self.create_new_calculation(atoms)
 
         assert self.hooks.keys() <= {'scf_step', 'converged'}
         self.log(f'Initialization done in: {inittimer():.3f} s\n')
@@ -255,8 +258,9 @@ class ASECalculator:
     @trace
     def create_new_calculation(self, atoms: Atoms) -> None:
         with self.timer('Init'):
-            self._dft = DFTCalculation.from_parameters(
-                atoms, self.params, self.comm, self.log)
+            self._dft = DFT.from_parameters(
+                atoms, self.params, self.comm, self.log,
+                converge=False)
         self._atoms = atoms.copy()
 
     def create_new_calculation_from_old(self, atoms: Atoms) -> None:
@@ -323,12 +327,11 @@ class ASECalculator:
         return list(compare_atoms(self.atoms, atoms))
 
     def eigenvalues(self):
-        eig_skn = self.dft.ibzwfs.get_all_eigs_and_occs()[0]
-        return broadcast(eig_skn * Ha if self.comm.rank == 0 else None,
-                         comm=self.comm)
+        eig_skn = self.dft.ibzwfs.get_all_eigs(broadcast=True)
+        return eig_skn * Ha
 
     def occupations(self):
-        occ_skn = self.dft.ibzwfs.get_all_eigs_and_occs()[1]
+        occ_skn = self.dft.ibzwfs.get_all_occs()
         return broadcast(occ_skn if self.comm.rank == 0 else None,
                          comm=self.comm)
 
@@ -465,7 +468,7 @@ class ASECalculator:
         return None if n_sr is None else n_r.data
 
     def get_eigenvalues(self, kpt=0, spin=0, broadcast=True):
-        eig_n = self.dft.ibzwfs.get_eigs_and_occs(kpt=kpt, spin=spin)[0] * Ha
+        eig_n = self.dft.ibzwfs._get_eigs_or_occs('eigs', kpt, spin) * Ha
         assert eig_n.dtype == np.float64
         if broadcast:
             if self.comm.rank != 0:
@@ -476,7 +479,7 @@ class ASECalculator:
     def get_occupation_numbers(self, kpt=0, spin=0, broadcast=True,
                                raw=False):
         ibzwfs = self.dft.ibzwfs
-        occ_n = ibzwfs.get_eigs_and_occs(kpt=kpt, spin=spin)[1]
+        occ_n = ibzwfs._get_eigs_or_occs('occs', kpt, spin)
         if not raw:
             weight = ibzwfs.ibz.weight_k[kpt] * ibzwfs.spin_degeneracy
             occ_n *= weight
@@ -509,7 +512,7 @@ class ASECalculator:
                 'Calculator is in collinear mode. '
                 'Collinear calculations require spin–orbit '
                 'coupling for nonzero orbital magnetic moments.')
-        if not self.params.soc:
+        if not self.params.mode.soc:
             warnings.warn('Non-collinear calculation was performed '
                           'without spin–orbit coupling. Orbital '
                           'magnetic moments may not be accurate.')
@@ -525,7 +528,9 @@ class ASECalculator:
     @property
     def wfs(self):
         wfs, dft = self._wfs_dft
-        if dft is not self._dft:
+        if (dft is not self._dft or
+                wfs.occ_calc is not self.dft.scf_loop.occ_calc or
+                wfs.occupations is not self.dft.scf_loop.occ_calc.occ):
             from gpaw.new.backwards_compatibility import FakeWFS
             wfs = FakeWFS(self.dft.ibzwfs,
                           self.dft.density,
@@ -544,7 +549,6 @@ class ASECalculator:
         from gpaw.new.backwards_compatibility import FakeDensity
         return FakeDensity(ibzwfs=self.dft.ibzwfs,
                            density=self.dft.density,
-                           potential=self.dft.potential,
                            pot_calc=self.dft.pot_calc,
                            densities=self.dft.densities())
 
@@ -601,7 +605,7 @@ class ASECalculator:
             setup = self.setups[a]
             dexc += xc.calculate_paw_correction(
                 setup, np.array([pack_density(D_ii) for D_ii in D_sii.real]))
-        dexc = dft.ibzwfs.domain_comm.sum_scalar(dexc)
+        dexc = density.comm.sum_scalar(dexc)
         return (exct + dexc - dft.energies._energies['xc']) * Ha
 
     def diagonalize_full_hamiltonian(self,
@@ -671,14 +675,14 @@ class ASECalculator:
         kbcomm1 = dft.ibzwfs.kpt_band_comm
         kbcomm2 = builder.communicators['D']
         potential = dft.potential.redist(
-            builder.grid,
-            builder.electrostatic_potential_desc,
-            builder.atomdist,
+            builder.wf_grid,
+            builder.wf_atomdist,
             kbcomm1, kbcomm2)
         density = dft.density.redist(builder.grid,
                                      builder.interpolation_desc,
                                      builder.atomdist,
-                                     kbcomm1, kbcomm2)
+                                     dft.pot_calc.domain_complementary_comm,
+                                     builder.communicators['X'])
         ibzwfs = builder.create_ibz_wave_functions(basis_set, potential)
         ibzwfs.fermi_levels = dft.ibzwfs.fermi_levels
 
@@ -688,7 +692,7 @@ class ASECalculator:
         for name in ['energy', 'density', 'forces']:
             scf_loop.convergence.pop(name, None)
 
-        dft = DFTCalculation(
+        dft = DFT.from_components(
             self.atoms, ibzwfs, density, potential,
             builder.setups,
             scf_loop,
@@ -696,8 +700,6 @@ class ASECalculator:
             log,
             params=params,
             energies=self.dft.energies)
-
-        dft.converge()
 
         return ASECalculator(params,
                              log=log,
@@ -764,9 +766,8 @@ class ASECalculator:
         pass
 
     def set(self, eigensolver):
-        assert eigensolver.pop('name') == 'etdm-fdpw'
-        self.dft.scf_loop.eigensolver = self.dft.scf_loop.eigensolver.new(
-            **eigensolver)
+        assert eigensolver['name'] in ['etdm-fdpw', 'etdm-lcao']
+        self.dft.change(eigensolver=eigensolver)
 
     def todict(self):
         return self.params.todict()

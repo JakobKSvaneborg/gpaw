@@ -666,7 +666,8 @@ class DielectricFunction(DielectricFunctionCalculator):
                  intraband=True, nblocks=1, world=None, txt=sys.stdout,
                  truncation=None,
                  qsymmetry=True,
-                 integrationmode='point integration', rate=0.0,
+                 integrationmode: str = 'point integration',
+                 rate: float | None = None,
                  eshift: float | None = None):
         """Creates a DielectricFunction object.
 
@@ -724,8 +725,7 @@ class DielectricFunction(DielectricFunctionCalculator):
             intraband=intraband,
             qsymmetry=qsymmetry,
             integrationmode=integrationmode,
-            rate=rate, eshift=eshift
-        )
+            rate=rate, eshift=eshift)
         super().__init__(chi0calc)
         self.truncation = truncation
 

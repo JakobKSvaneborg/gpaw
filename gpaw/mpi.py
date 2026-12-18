@@ -13,12 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from ase.parallel import MPI as ASE_MPI
-from ase.parallel import world as aseworld
-from ase.parallel import broadcast as asebroadcast
 
 import gpaw
-import gpaw.cgpaw as cgpaw
 from gpaw.gpu import cupy, is_hip
 from gpaw.new.c import GPU_AWARE_MPI
 
@@ -107,6 +103,8 @@ def broadcast_exception(comm):
 
 
 def rank0_call(func, comm):
+    from ase.parallel import broadcast as asebroadcast
+
     """
         Wrap function with communicator such that
         it will be only called on rank 0.
@@ -136,6 +134,8 @@ def rank0_call(func, comm):
 
 
 class _Communicator:
+    backend = 'cgpaw_debug'
+
     def __init__(self, comm, parent=None):
         """Construct a wrapper of the C-object for any MPI-communicator.
 
@@ -726,6 +726,7 @@ MPIComm = _Communicator  # for type hints
 
 # Serial communicator
 class SerialCommunicator:
+    backend = 'serial'
     size = 1
     rank = 0
 
@@ -840,10 +841,7 @@ class SerialCommunicator:
 
 _serial_comm = SerialCommunicator()
 
-have_mpi = _world is not None
-compiled_with_mpi = hasattr(cgpaw, 'Communicator')
-
-if not have_mpi:
+if _world is None:
     _world = _serial_comm  # type: ignore
 
 if gpaw.debug:
@@ -862,28 +860,8 @@ else:
         world = _world  # type: ignore
 
 
-def verify_ase_world():
-    # ASE does not like that GPAW uses world.size at import time.
-    # .... because of GPAW's own import time communicator mish-mash.
-    # Now, GPAW wants to verify world.size and cannot do so,
-    # because of what ASE does for GPAW's sake.
-    # This really needs improvement!
-    assert aseworld is not None
-
-    if isinstance(aseworld, ASE_MPI):
-        # We only want to check if the communicator was already initialized.
-        # Otherwise the communicator will be initialized as a side effect
-        # of accessing the .size attribute,
-        # which ASE's tests will complain about.
-        check_size = aseworld.comm is not None
-    else:
-        check_size = True  # A real communicator, so we want to check that
-
-    if check_size and world.size != aseworld.size:
-        raise RuntimeError('Please use "gpaw python" to run in parallel')
-
-
-verify_ase_world()
+def ASE_PARALLEL_WORLD_HOOK():
+    return world
 
 
 def parallel(func=None, *, name='comm'):
@@ -1028,7 +1006,7 @@ def broadcast_bytes(b=None, root=0, *, comm):
     """Broadcast a bytes across an MPI communicator and return it."""
     if comm.rank == root:
         assert isinstance(b, bytes)
-        n = np.array(len(b), int)
+        n = np.array([len(b)], int)
     else:
         assert b is None
         n = np.zeros(1, int)

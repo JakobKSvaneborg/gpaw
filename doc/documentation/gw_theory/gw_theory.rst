@@ -14,8 +14,9 @@ For examples, see :ref:`gw tutorial`.
 Introduction
 ============
 
-Quasi-particle energies are obtained by replacing the DFT exchange-
-correlation contributions by the GW self energy and exact exchange:
+Quasi-particle energies are obtained by replacing the DFT
+exchange-correlation contributions by the GW self energy and exact
+exchange:
 
 .. math:: E_{n \mathbf{k}} = \epsilon_{n \mathbf{k}} + Z_{n \mathbf{k}} \cdot \text{Re} \left(\Sigma_{n \mathbf{k}}^{\vphantom{\text{XC}}} + \epsilon^{\text{EXX}}_{n \mathbf{k}} - V^{\text{XC}}_{n \mathbf{k}} \right)
 
