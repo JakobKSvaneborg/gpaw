@@ -159,8 +159,8 @@ The G\ :math:`\Delta`\ W-QEH calculation requires:
 
 1. A DFT groundstate calculation for the monolayer of interest,
    with full diagonalization to obtain all required bands.
-2. A dielectric building block file (``chi.npz``) for each layer
-   type in the heterostructure.
+2. A dielectric building block file (e.g. ``MoS2-bb.npz``) for each
+   layer type in the heterostructure.
 3. The ``qeh`` Python package (install via ``pip install qeh``).
 
 The workflow consists of four steps:
@@ -192,7 +192,7 @@ isolated monolayer:
 
 .. literalinclude:: MoS2_buildingblock.py
 
-The building block file (``MoS2-chi.npz``) contains the monopole and
+The building block file (``MoS2-bb.npz``) contains the monopole and
 dipole components of the layer's polarizability as a function of
 in-plane momentum :math:`q` and frequency :math:`\omega`.
 
@@ -218,6 +218,10 @@ The key parameters are:
 * ``calc``: Path to the groundstate ``.gpw`` file of the monolayer.
 * ``bands``: Range of band indices to compute corrections for.
   Should include both valence and conduction bands around the gap.
+  Instead of hard-coding the indices, the number of occupied bands is
+  obtained from ``calc.get_number_of_electrons()`` (divided by two for
+  a spin-paired calculation), since it depends on which states the PAW
+  setups treat as valence.
 * ``structure``: List of building block files defining each layer in
   the heterostructure, from bottom to top.
 * ``d``: List of interlayer distances (in Angstrom) between

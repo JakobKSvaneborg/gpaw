@@ -276,22 +276,27 @@ def mos2_chi(module_tmp_path, gpw_files):
     pytest.importorskip('qeh')
     from gpaw.response.df import DielectricFunction
     from gpaw.response.qeh import QEHChiCalc
+    from qeh.bb_calculator.chicalc import ChiHandler
+    from qeh.bb_calculator.bb_builder import interpolate_chi_to_bb
 
     gpwfile = gpw_files['mos2_pw_fulldiag']
-    chi_file = str(module_tmp_path / 'MoS2-chi.npz')
+    chi_file = str(module_tmp_path / 'MoS2')
 
     df = DielectricFunction(calc=gpwfile,
                             frequencies={'type': 'nonlinear',
                                          'omegamax': 5,
                                          'domega0': 0.1,
                                          'omega2': 0.5},
-                            ecut=10,
+                            ecut=30,
                             rate=0.01,
                             truncation='2D')
     chicalc = QEHChiCalc(df)
-    chicalc.save_chi_npz(q_max=0.5, filename=chi_file)
+    chihandler = ChiHandler(chi_file, chicalc, q_max=1.1)
+    chihandler.calculate_chi_2d()
+    interpolate_chi_to_bb(chi_file, aN=2)
+    bb_file = str(module_tmp_path / 'MoS2-bb.npz')
 
-    return str(gpwfile), chi_file
+    return str(gpwfile), bb_file
 
 
 @pytest.mark.response

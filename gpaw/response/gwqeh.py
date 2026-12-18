@@ -183,6 +183,10 @@ class GWQEHCorrection:
             self.qqeh = qqeh
             self.wqeh = wqeh
 
+        # Keep dW on the QEH (qqeh, wqeh) grids so that save_state_file can
+        # store it for restarts; self.dW_qw below is interpolated onto the
+        # internal (q_grid, omega_w) grids and cannot be reused for that.
+        self.dW_qeh_qw = dW_qw
         self.dW_qw = self.get_W_on_grid(dW_qw, include_q0=include_q0,
                                         metal=metal)
 
@@ -426,6 +430,7 @@ class GWQEHCorrection:
             self.context.print('estimating quasiparticle weight Z = 0.7')
             self.Z_sin = 0.7
         self.qp_sin = self.Z_sin * self.sigma_sin
+        self.save_state_file()
 
         return self.qp_sin * Hartree
 
@@ -486,13 +491,14 @@ class GWQEHCorrection:
                 'last_q': self.nq,
                 'complete': self.complete,
                 'sigma_sin': self.sigma_sin,
-                'dsigma_sin': self.dsigma_sin,
-                'qqeh': self.qqeh,
-                'wqeh': self.wqeh}
-        if self.qp_sin is not None:
-            data['qp_sin'] = self.qp_sin
-        if self.Qp_sin is not None:
-            data['Qp_sin'] = self.Qp_sin
+                'dsigma_sin': self.dsigma_sin}
+        for name, value in [('qqeh', self.qqeh),
+                            ('wqeh', self.wqeh),
+                            ('dW_qw', self.dW_qeh_qw),
+                            ('qp_sin', self.qp_sin),
+                            ('Qp_sin', self.Qp_sin)]:
+            if value is not None:
+                data[name] = value
         np.savez(self.savefile, **data)
 
     def get_W_on_grid(self, dW_qw, include_q0=True, metal=False):
@@ -527,8 +533,13 @@ class GWQEHCorrection:
         yr = RectBivariateSpline(qqeh, wqeh, dW_qw.real, s=0)
         yi = RectBivariateSpline(qqeh, wqeh, dW_qw.imag, s=0)
 
-        dWgw_qw = yr(q_grid[sort], w_grid) + 1j * yi(q_grid[sort], w_grid)
-        dW_qw = yr(qqeh, w_grid) + 1j * yi(qqeh, w_grid)
+        # The internal frequency grid extends to the full eigenvalue range,
+        # which typically goes far beyond the frequency grid of the QEH
+        # building blocks. Clamp the evaluation frequencies to the QEH range
+        # instead of letting the cubic spline extrapolate (and blow up).
+        w_eval = np.clip(w_grid, wqeh.min(), wqeh.max())
+        dWgw_qw = yr(q_grid[sort], w_eval) + 1j * yi(q_grid[sort], w_eval)
+        dW_qw = yr(qqeh, w_eval) + 1j * yi(qqeh, w_eval)
 
         if metal:
             # Interpolation is done -> put back zeros at q=0
@@ -588,8 +599,7 @@ class GWQEHCorrection:
         basis_idx = 2 * layer
         W_qw = HS.get_screened_potential()[..., basis_idx, basis_idx]
 
-        # Difference in screened potential:
-        dW_qw = W_qw - W0_qw
+        dW_qw = W_qw - W0_qw  # XXX CHECK SIGN CONSISTENT W QEH VERSION
         self.wqeh = HS.hs.omega_w
         self.qqeh = HS.hs.q_q
 
